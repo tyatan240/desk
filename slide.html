@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <!-- スライドを動かすための枠。desk.js が sandbox つきで開くので、鍵には触れない。外への通信もしない。 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'" />
+  <title>スライド</title>
+</head>
+<body>
+<script>
+  // 隔離した枠では localStorage が使えないので、続きの位置などは親の画面に預ける。
+  let saved = {};
+  const send = (data) => parent.postMessage(data, "*");
+  Object.defineProperty(window, "localStorage", {
+    value: {
+      getItem: (k) => (Object.hasOwn(saved, k) ? saved[k] : null),
+      setItem: (k, v) => { saved[k] = String(v); send({ type: "save", saved }); },
+      removeItem: (k) => { delete saved[k]; send({ type: "save", saved }); },
+    },
+  });
+  addEventListener("message", (e) => {
+    if (e.source !== parent || typeof e.data?.html !== "string") return;
+    saved = { ...e.data.saved };
+    document.open();
+    document.write(e.data.html);
+    document.close();
+    // 閉じたら読み上げも止める。
+    addEventListener("pagehide", () => window.speechSynthesis?.cancel());
+  });
+  if (parent !== window) send({ type: "ready" });
+</script>
+</body>
+</html>

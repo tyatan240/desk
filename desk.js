@@ -17,7 +17,7 @@ function head(h, b = "", f = "") {
   return `<div class=head><h2>${h}</h2>${b ? `<button data-action="${f}">${b} →</button>` : ""}</div>`;
 }
 const grp = (x) => "P-" + x;
-let D, T, R, C, W, N, cfg, revision;
+let D, T, R, C, W, N, S, cfg, revision;
 const CONFIG = "management/research_desk/config.json";
 const COMMON = [
   "research/objectives.md",
@@ -26,7 +26,9 @@ const COMMON = [
   "Reports/literature/文献リスト.md",
 ];
 const NOTES = "Reports/literature/",
-  notePath = (name) => NOTES + name + ".md";
+  notePath = (name) => NOTES + name + ".md",
+  SLIDES = "writing/presentations/literature_audio/",
+  slidePath = (name) => SLIDES + name + ".html";
 const statusPath = (v) => "themes/" + v.dir + "/STATUS.md",
   outlinePath = (x) => "writing/papers/P-" + x + "/outline.md";
 const filesFor = (config) => [
@@ -37,7 +39,7 @@ const filesFor = (config) => [
   ]),
 ];
 // 書式の乱れは、その場所だけに印を付けて残りを表示する。
-function parse(filesText, config, noteNames = []) {
+function parse(filesText, config, noteNames = [], slideNames = []) {
   const [goals, tasks, cites, refs] = COMMON.map((path) => filesText[path] || "");
   const warnings = [];
   const d = {},
@@ -86,6 +88,11 @@ function parse(filesText, config, noteNames = []) {
       warnings.push(id + " の精読メモ " + r[id].note + " が見つかりません");
       r[id].note = "";
     }
+    // 文献リストに書かれたスライド、なければ精読メモと同じ名前で始まるもの。
+    r[id].slide =
+      slideNames.find((s) => b.includes(s + ".html")) ||
+      slideNames.find((s) => r[id].note.startsWith(s)) ||
+      "";
   }
   need(Object.keys(r), "文献リスト");
   let chapter = "";
@@ -240,7 +247,7 @@ function parse(filesText, config, noteNames = []) {
       reading,
     };
   }
-  return [d, t, r, c, warnings, noteNames];
+  return [d, t, r, c, warnings, noteNames, slideNames];
 }
 let k = "",
   selected = "",
@@ -319,7 +326,7 @@ function reading() {
  <div class="note row wrap"><span>${a.reading.length ? "読書タスクを優先" : "章から抜粋"}　</span>${extras.map((id) => `<button class=mini data-action="choose" data-key="${id}">${id}</button>`).join("")}<button class=link data-action="claims">第${a.ch}章の主張 ${claimSet(k).length} 件 →</button></div></div>
  <div class="panel reverse" id=reverse>${
    b
-     ? `<div class="row bet pad"><span class=k>文献 → 主張　/　全章</span><button class=link data-action="paper" data-key="${selected}">書誌・確認状況 →</button></div>${b.note ? `<div class="pad notebar">${noteButton(b.note)}</div>` : ""}
+     ? `<div class="row bet pad"><span class=k>文献 → 主張　/　全章</span><button class=link data-action="paper" data-key="${selected}">書誌・確認状況 →</button></div>${b.note || b.slide ? `<div class="pad notebar">${noteButton(b.note)}${slideButton(b.slide)}</div>` : ""}
  <div class="row inset">${tag(selected)}<b class=fill>${esc(b.name)}</b>${statePill(b)}</div><div class="inset compact muted">${esc(b.desc)}</div>
  ${list.map((v) => `<button class="task related" data-action="claim" data-key="${v.line}"><span class=mono>第${v.ch}章</span><span class=fill>${esc(v.q)}<small>${esc(v.note || v.st)}</small></span>›</button>`).join("") || "<div class=note>引用先は未登録です。読む候補として扱ってください。</div>"}
  ${tasks.length ? '<div class="note row wrap">文献 ID がある作業　' + tasks.map((i) => `<button class=mini data-action="taskDetail" data-key="${i}">${T[i].id}</button>`).join("") + "</div>" : ""}`
@@ -362,7 +369,7 @@ function render() {
        `<button aria-pressed="${k == x}" class="theme ${x == k ? "active" : ""}" data-action="select" data-key="${x}"><span class="row bet">${tag("P-" + x)}<span class=mono>第${v.ch}章</span></span><b>${esc(v.name)}</b><small>${esc(v.stage)}</small><small class=cut>${v.errors.length ? "⚠ 読み取れない所があります" : esc(v.block)}</small></button>`,
    )
    .join("")}
- <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="notes">精読メモを読む　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
+ <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
  <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}</div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
  <div class=stack id=reading>${reading()}</div>
  <div class=stack>
@@ -385,7 +392,7 @@ function paper(id) {
   show(
     id + "　書誌と関連主張",
     `<h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p><p class=muted>${esc(a.title)}</p><div class=focus><b>台帳の状態</b><p>${esc(a.state)}</p>${a.line ? link("文献台帳を見る", "Reports/literature/文献リスト.md", a.line) : ""}</div>
- ${a.note ? noteButton(a.note) : ""}<button class=action data-action="choose" data-key="${id}">この文献を中央に表示</button>
+ ${noteButton(a.note)}${slideButton(a.slide)}<button class=action data-action="choose" data-key="${id}">この文献を中央に表示</button>
  <h3>引用マップの関連主張　${cs.length} 件</h3>${cs.map(claimResult).join("") || "<p>この ID の引用先は未登録です。</p>"}<h3>この ID がある未完了の作業</h3>${
    Object.keys(T)
      .filter((i) => (T[i].body.match(/\b[A-Z]-\d+\b/g) || []).includes(id))
@@ -411,7 +418,8 @@ function show(title, html, reg) {
   if (pop.open) historyStack.push([view, pop.scrollTop]);
   else historyStack = [];
   view = reg;
-  pop.classList.remove("wide-note");
+  frame = null;
+  pop.classList.remove("wide-note", "wide-slide");
   $("title").textContent = title;
   $("back").hidden = !historyStack.length;
   res.innerHTML = html;
@@ -517,13 +525,13 @@ function refResult(id) {
   let a = R[id],
     arr = C.filter((v) => v.ids.includes(id)),
     n = arr.length;
-  return `<button class=result data-action="paper" data-key="${id}">${tag(id)}　${esc(a.name)}<b>${esc(a.desc)}</b>${n ? "<div class=compact>第" + arr[0].ch + "章　" + esc(arr[0].q) + (n > 1 ? "　ほか " + (n - 1) + " 件" : "") + "</div>" : ""}<small>${a.note ? "精読メモあり　·　" : ""}${n ? "関連主張 " + n + " 件" : "引用先未登録"}　·　${esc(a.state.slice(0, 35))}</small></button>`;
+  return `<button class=result data-action="paper" data-key="${id}">${tag(id)}　${esc(a.name)}<b>${esc(a.desc)}</b>${n ? "<div class=compact>第" + arr[0].ch + "章　" + esc(arr[0].q) + (n > 1 ? "　ほか " + (n - 1) + " 件" : "") + "</div>" : ""}<small>${a.note ? "精読メモ" + (a.slide ? "・スライド" : "") + "あり　·　" : ""}${n ? "関連主張 " + n + " 件" : "引用先未登録"}　·　${esc(a.state.slice(0, 35))}</small></button>`;
 }
 function library(x = "", f = "books", s = "") {
   let data = { x, f, s };
   show(
     "文献と主張を探す",
-    `<button class="action read" data-action="notes">精読メモの一覧　${N.length} 件</button><input id=query aria-label="文献・主張の検索" placeholder="ID・著者・論文名・主張で検索" value="${esc(s)}"><div class=tools><select id=scope aria-label="テーマ"><option value="">全章</option>${Object.keys(
+    `<button class="action read" data-action="notes">精読メモ・スライドの一覧　${N.length} 件</button><input id=query aria-label="文献・主張の検索" placeholder="ID・著者・論文名・主張で検索" value="${esc(s)}"><div class=tools><select id=scope aria-label="テーマ"><option value="">全章</option>${Object.keys(
       D,
     )
       .map(
@@ -604,17 +612,27 @@ function library(x = "", f = "books", s = "") {
 let noteText = {};
 const noteBooks = (name) => Object.values(R).filter((a) => a.note === name);
 const noteButton = (name) =>
-  `<button class="action read" data-action="note" data-key="${esc(name)}">精読メモを読む</button>`;
+  name
+    ? `<button class="action read" data-action="note" data-key="${esc(name)}">精読メモを読む</button>`
+    : "";
+const slideButton = (name) =>
+  name
+    ? `<button class="action read" data-action="slide" data-key="${esc(name)}">▶ スライド</button>`
+    : "";
+const slideOf = (name) =>
+  noteBooks(name)[0]?.slide || S.find((s) => name.startsWith(s)) || "";
 const noteLabel = (name) => name.replace(/^(\d{4})_/, "$1　").replaceAll("_", " ");
 function notes() {
   show(
-    "精読メモ　" + N.length + " 件",
-    [...N]
+    "精読メモ　" + N.length + " 件・スライド　" + S.length + " 件",
+    S.filter((s) => !N.some((n) => slideOf(n) === s))
+      .map((s) => `<div class=notrow><span class=fill>${esc(noteLabel(s))}</span>${slideButton(s)}</div>`)
+      .join("") + [...N]
       .sort((a, b) => b.localeCompare(a))
       .map((name) => {
         const list = noteBooks(name),
           a = list[0];
-        return `<button class=result data-action="note" data-key="${esc(name)}">${list.map((v) => tag(v.id)).join(" ") || pill("文献リスト未登録", "amber")}　${esc(a ? a.name : noteLabel(name))} ${a ? statePill(a) : ""}${a ? "<b>" + esc(a.desc) + "</b>" : ""}</button>`;
+        return `<div class=notrow><button class=result data-action="note" data-key="${esc(name)}">${list.map((v) => tag(v.id)).join(" ") || pill("文献リスト未登録", "amber")}　${esc(a ? a.name : noteLabel(name))} ${a ? statePill(a) : ""}${a ? "<b>" + esc(a.desc) + "</b>" : ""}</button>${slideButton(slideOf(name))}</div>`;
       })
       .join("") || "<p>精読メモはまだありません。</p>",
     notes,
@@ -626,7 +644,7 @@ function note(name) {
     again = () => note(name),
     sha = revision;
   const draw = (body) => {
-    res.innerHTML = `<div class="row wrap">${list.map((a) => chip(a.id) + statePill(a)).join("")}${link("GitHub で見る", notePath(name))}</div>${list.length ? `<p class=small>${esc(list[0].state)}</p>` : ""}${body}`;
+    res.innerHTML = `<div class="row wrap">${list.map((a) => chip(a.id) + statePill(a)).join("")}${link("GitHub で見る", notePath(name))}${slideButton(slideOf(name))}</div>${list.length ? `<p class=small>${esc(list[0].state)}</p>` : ""}${body}`;
   };
   show(list[0]?.name || noteLabel(name), "", again);
   pop.classList.add("wide-note");
@@ -647,6 +665,58 @@ function note(name) {
         );
     });
 }
+// 読み上げつきスライド。中のプログラムを動かすので、鍵に触れない隔離した枠(sandbox、別オリジン扱い)で開く。
+let slideText = {},
+  frame = null;
+function slide(name) {
+  if (!S.includes(name)) return;
+  const a = Object.values(R).find((v) => v.slide === name),
+    again = () => slide(name),
+    sha = revision;
+  show("スライド　" + (a?.name || noteLabel(name)), "<p class=wait role=status>読み込み中</p>", again);
+  pop.classList.add("wide-slide");
+  const open = () => view === again && pop.open;
+  const draw = (html) => {
+    const f = document.createElement("iframe");
+    f.setAttribute("sandbox", "allow-scripts");
+    f.allow = "screen-wake-lock *";
+    f.title = "スライド";
+    f.src = "slide.html";
+    frame = { window: null, name, html };
+    res.replaceChildren(f);
+    frame.window = f.contentWindow;
+  };
+  if (slideText[name]) return draw(slideText[name]);
+  readFile(store("repo"), store("token"), sha, slidePath(name))
+    .then((text) => {
+      // 外の書体は読み込まず、端末の書体で表示する。
+      const html = text.replace(/<link\b[^>]*>/gi, "");
+      if (sha === revision) slideText[name] = html;
+      if (open()) draw(html);
+    })
+    .catch((e) => {
+      if (open()) res.innerHTML = `<p class="wait warning" role=alert>${esc(explain(e))}</p>`;
+    });
+}
+const slideSaves = () => {
+  try {
+    return JSON.parse(store("slides")) || {};
+  } catch {
+    return {};
+  }
+};
+addEventListener("message", (e) => {
+  if (!frame || e.source !== frame.window) return;
+  if (e.data?.type === "ready")
+    e.source.postMessage({ html: frame.html, saved: slideSaves()[frame.name] || {} }, "*");
+  else if (e.data?.type === "save") {
+    // 位置や速さなど、短い値だけを預かる。
+    const kept = Object.entries(e.data.saved || {})
+      .filter(([k, v]) => k.length < 60 && typeof v === "string" && v.length < 60)
+      .slice(0, 10);
+    store("slides", JSON.stringify({ ...slideSaves(), [frame.name]: Object.fromEntries(kept) }));
+  }
+});
 function jump(i) {
   res.querySelectorAll(".memo h2,.memo h3,.memo h4")[i]?.scrollIntoView();
 }
@@ -817,6 +887,7 @@ const actions = {
   orphan: () => library("", "orphan"),
   notes,
   note,
+  slide,
   jump,
   status: () => statusView(),
   logs: () => statusView(true),
@@ -859,13 +930,14 @@ function indicate(message, warning = false) {
 function applyPending() {
   if (pop.open || !pending) return;
   const { sha, parsed, config } = pending;
-  [D, T, R, C, W, N] = parsed;
+  [D, T, R, C, W, N, S] = parsed;
   cfg = config;
   if (!D[k]) k = Object.keys(D)[0];
   $("topic").textContent = cfg.title ? "　/　" + cfg.title : "";
   $("goal").textContent = cfg.subtitle || "";
   revision = sha;
   noteText = {};
+  slideText = {};
   pending = null;
   $("revision").textContent = "main · " + sha.slice(0, 7);
   document
@@ -886,6 +958,11 @@ function report(message = "") {
     indicate(pending ? "詳細を閉じると最新版を表示" : "自動更新中 · 5分ごと");
 }
 pop.addEventListener("close", () => {
+  // 枠を外して、読み上げを止める。
+  if (frame && !pop.open) {
+    res.innerHTML = "";
+    frame = null;
+  }
   applyPending();
   report();
 });
@@ -928,19 +1005,19 @@ async function readFile(repo, token, sha, path) {
     .replaceAll("\r\n", "\n");
 }
 // 精読メモは一覧だけを先に読み、本文は開いたときに読む。
-async function listNotes(repo, token, sha) {
+async function listFiles(repo, token, sha, dir, ext) {
   const list = JSON.parse(
     await github(
       repo,
       token,
-      "contents/" + encodeURI(NOTES.slice(0, -1)) + "?ref=" + sha,
+      "contents/" + encodeURI(dir.slice(0, -1)) + "?ref=" + sha,
       "application/vnd.github+json",
     ),
   );
   return list
     .map((v) => v.name)
-    .filter((n) => /^\d{4}_.+\.md$/.test(n))
-    .map((n) => n.slice(0, -3));
+    .filter((n) => /^\d{4}_/.test(n) && n.endsWith(ext))
+    .map((n) => n.slice(0, -ext.length));
 }
 async function load(repo, token) {
   const sha = (
@@ -953,15 +1030,16 @@ async function load(repo, token) {
   const config = JSON.parse(await file(CONFIG)),
     text = {},
     missing = [];
-  let noteNames = [];
+  const list = (dir, ext) =>
+    listFiles(repo, token, sha, dir, ext).catch((e) => {
+      if (e.status !== 404) throw e;
+      missing.push(dir + " がありません");
+      return [];
+    });
+  let noteNames, slideNames;
   await Promise.all([
-    listNotes(repo, token, sha).then(
-      (v) => (noteNames = v),
-      (e) => {
-        if (e.status !== 404) throw e;
-        missing.push(NOTES + " がありません");
-      },
-    ),
+    list(NOTES, ".md").then((v) => (noteNames = v)),
+    list(SLIDES, ".html").then((v) => (slideNames = v)),
     ...filesFor(config).map(async (path) => {
       try {
         text[path] = await file(path);
@@ -971,7 +1049,7 @@ async function load(repo, token) {
       }
     }),
   ]);
-  const parsed = parse(text, config, noteNames);
+  const parsed = parse(text, config, noteNames, slideNames);
   parsed[4].unshift(...missing);
   return { sha, parsed, config };
 }
