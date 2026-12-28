@@ -1245,7 +1245,7 @@ dialog.wide-slide[open] {
     bottom: 0;
     flex: none;
   }
-  header button,
+  header button:not([data-action="sources"]),
   nav > .row {
     display: none;
   }
@@ -1403,4 +1403,78 @@ dialog.wide-slide[open] {
   .nextbook .mini {
     padding: 6px 12px;
   }
+}
+/* 原稿 */
+.draft {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.draft .chips {
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+.draft .mini {
+  padding: 7px 12px;
+}
+.mini.main {
+  background: var(--pop);
+  color: white;
+}
+.todraft {
+  border-top: 1px solid var(--line);
+}
+.memo .remark {
+  color: var(--mute);
+}
+.memo .fig {
+  display: block;
+  margin: 12px 0;
+}
+.memo .fig img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: white;
+}
+.memo .fig small {
+  display: block;
+  margin-top: 4px;
+  color: var(--mute);
+}
+/* 相談 */
+.askbtn {
+  color: var(--pop);
+  border-color: var(--pop);
+  flex: none;
+}
+.res textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 16px;
+}
+.asks {
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+}
+.asks .mini {
+  padding: 7px 12px;
+}
+.picked-text {
+  margin: 0;
+  padding: 4px 12px;
+  border-left: 4px solid var(--pop);
+  white-space: pre-wrap;
+  max-height: 160px;
+  overflow-y: auto;
+}
+a.action.read {
+  display: inline-block;
+  padding: 9px 14px;
+  text-decoration: none;
+}
+.focus small {
+  display: block;
 }

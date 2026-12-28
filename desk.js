@@ -17,20 +17,24 @@ function head(h, b = "", f = "") {
   return `<div class=head><h2>${h}</h2>${b ? `<button data-action="${f}">${b} →</button>` : ""}</div>`;
 }
 const grp = (x) => "P-" + x;
-let D, T, R, C, W, N, S, cfg, revision;
+let D, T, R, C, W, N, S, H, F, cfg, revision;
 const CONFIG = "management/research_desk/config.json";
 const COMMON = [
   "research/objectives.md",
   "management/tasks.md",
   "writing/citation_map.md",
   "Reports/literature/文献リスト.md",
+  "writing/dissertation/README.md",
 ];
 const NOTES = "Reports/literature/",
   notePath = (name) => NOTES + name + ".md",
   SLIDES = "writing/presentations/literature_audio/",
   slidePath = (name) => SLIDES + name + ".html";
 const statusPath = (v) => "themes/" + v.dir + "/STATUS.md",
-  outlinePath = (x) => "writing/papers/P-" + x + "/outline.md";
+  outlinePath = (x) => "writing/papers/P-" + x + "/outline.md",
+  manuscriptPath = (x) => "writing/papers/P-" + x + "/manuscript.md",
+  THESIS = "writing/dissertation/",
+  PLAN = "博論構成案.md";
 const filesFor = (config) => [
   ...COMMON,
   ...Object.entries(config.themes).flatMap(([x, v]) => [
@@ -39,8 +43,16 @@ const filesFor = (config) => [
   ]),
 ];
 // 書式の乱れは、その場所だけに印を付けて残りを表示する。
-function parse(filesText, config, noteNames = [], slideNames = []) {
-  const [goals, tasks, cites, refs] = COMMON.map((path) => filesText[path] || "");
+function parse(filesText, config, paths = []) {
+  // 「年_著者_….md」のように、決まったフォルダと名前のものだけを拾う。
+  const names = (dir, ext) =>
+    paths
+      .filter((p) => p.startsWith(dir) && p.endsWith(ext))
+      .map((p) => p.slice(dir.length, -ext.length))
+      .filter((n) => /^\d{4}_[^/]+$/.test(n));
+  const noteNames = names(NOTES, ".md"),
+    slideNames = names(SLIDES, ".html");
+  const [goals, tasks, cites, refs, thesis] = COMMON.map((path) => filesText[path] || "");
   const warnings = [];
   const d = {},
     t = {},
@@ -247,7 +259,18 @@ function parse(filesText, config, noteNames = [], slideNames = []) {
       reading,
     };
   }
-  return [d, t, r, c, warnings, noteNames, slideNames];
+  const chapters = [
+    ...thesis.matchAll(/^- \[(第(\d+)章[^\]]*)\]\((chapters\/[^)]+)\)/gm),
+  ].map(([, title, n, p]) => ({
+    title,
+    n,
+    path: THESIS + p,
+    notes: paths.filter((v) =>
+      v.startsWith(THESIS + "notes/" + n.padStart(2, "0") + "_"),
+    ),
+  }));
+  need(chapters, "博論の章の一覧");
+  return [d, t, r, c, warnings, noteNames, slideNames, chapters, new Set(paths)];
 }
 let k = "",
   historyStack = [],
@@ -295,7 +318,7 @@ function progress(a) {
   return `<div class="panel evs">${head("論文の成立まで", "くわしく", "evidence")}
  <div class=meter role=img aria-label="済み ${n("done")}、一部 ${n("part")}、まだ ${n("todo")}">${a.ev.map((row) => `<i class=${evState(row[2])}></i>`).join("")}</div>
  <div class="compact muted count">示すこと ${a.ev.length} 件　済み ${n("done")}・一部 ${n("part")}・まだ ${n("todo")}</div>
- ${a.ev.map(([q, e, s]) => `<div class="ev row bet"><div class=fill><b>${esc(q)}</b><small>${esc(e)}</small></div>${evPill(s)}</div>`).join("")}</div>`;
+ ${a.ev.map(([q, e, s]) => `<div class="ev row bet"><div class=fill><b>${esc(q)}</b><small>${esc(e)}</small></div>${evPill(s)}</div>`).join("")}<div class="pad todraft">${F.has(manuscriptPath(k)) ? `<button class=link data-action="doc" data-key="${manuscriptPath(k)}">原稿案を読む →</button>` : "<span class=small>投稿論文の原稿はまだありません</span>"}</div></div>`;
 }
 // 読書タスクの文献、設定の文献、章の引用マップの順。読み終えたものは出さない。
 function nextBooks(a) {
@@ -339,7 +362,7 @@ function render() {
        `<button aria-pressed="${k == x}" class="theme ${x == k ? "active" : ""}" data-action="select" data-key="${x}"><span class="row bet">${tag("P-" + x)}<span class=mono>第${v.ch}章</span></span><b class=long>${esc(v.name)}</b><b class=short>${esc(v.short)}</b><small>${esc(v.stage)}</small><small class=cut>${v.errors.length ? "⚠ 読み取れない所があります" : esc(v.block)}</small></button>`,
    )
    .join("")}
- <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
+ <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="drafts">原稿　論文・博論 →</button><button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
  <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
  <div class=stack>${progress(a)}${nextBooks(a)}</div>
  <div class=stack>
@@ -370,6 +393,7 @@ function paper(id) {
      .join("") || "なし"
  }`,
     () => paper(id),
+    ["Reports/literature/文献リスト.md", a.line],
   );
 }
 function sources() {
@@ -387,11 +411,15 @@ function sources() {
 // スマホの下のタブ。開いている画面(dialog)の外は押せなくなるので、同じタブを画面の中にも置く。
 const TABS = {
   home: ["ホーム", "M3 11 12 4l9 7M6 9.5V20h12V9.5"],
+  drafts: ["原稿", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"],
   library: ["文献・主張", "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"],
   notes: ["精読メモ", "M5 4h14v16H5zM8.5 9h7M8.5 13h7"],
   tasks: ["タスク", "M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6.5h9M11 12.5h9M11 18.5h9"],
-  sources: ["使い方", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 11v5M12 8v.2"],
 };
+$("title").insertAdjacentHTML(
+  "afterend",
+  '<button class="action askbtn" id=ask data-action="ask">相談</button>',
+);
 let tab = "home",
   tabState = {};
 const tabBars = [document.body, pop].map((parent) => {
@@ -433,11 +461,84 @@ function openTab(next) {
   pop.scrollTop = keep ? old.y : 0;
   drawTabs();
 }
-function show(title, html, reg) {
+// 見ている所を添えて、Claude のクラウドの新しい会話を開く。鍵は渡さない。
+// 送るのは本人が「開く」を押したときだけで、送信の前に Claude の画面で直せる。
+let where = null,
+  lastPick = { text: "", at: 0 };
+document.addEventListener("selectionchange", () => {
+  const s = getSelection(),
+    text = s && res.contains(s.anchorNode) ? s.toString().trim() : "";
+  // 押したときに選択が消える端末があるので、消えた直後までは覚えておく。
+  if (text) lastPick = { text, at: Infinity };
+  else if (lastPick.at === Infinity) lastPick.at = Date.now();
+});
+function ask() {
+  const { title, path, line } = where || {},
+    sha = revision.slice(0, 7),
+    fresh = lastPick.text && Date.now() - lastPick.at < 1500,
+    limit = 700,
+    picked = fresh
+      ? lastPick.text.slice(0, limit) + (lastPick.text.length > limit ? "…(以下略)" : "")
+      : "";
+  lastPick = { text: "", at: 0 };
+  let question = "";
+  const message = () =>
+    [
+      "研究のダッシュボードから相談します。CLAUDE.md と 現在地.md を読んでから答えてください。",
+      `見ている所: ${title}${path ? `(${path}${line ? " の " + line + " 行目" : ""}、main ${sha})` : ""}`,
+      picked && "選んだ部分:\n" + picked.replace(/^/gm, "> "),
+      "聞きたいこと: " + question.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  const draw = () => {
+    show(
+      "Claude に相談",
+      `<div class=focus><small>見ている所</small><b>${esc(title)}</b></div>
+ ${picked ? `<h3>選んだ部分</h3><blockquote class=picked-text>${esc(picked)}</blockquote>` : "<p class=small>文章の一部を長押しで選んでから「相談」を押すと、その部分も添えられます。</p>"}
+ <h3>聞きたいこと</h3><textarea id=question rows=4 maxlength=500 aria-label="聞きたいこと">${esc(question)}</textarea>
+ <div class="chips asks">${["分かりやすく説明して", "根拠は足りている?", "ここを直したい: "].map((s) => `<button class=mini data-action="askText" data-key="${s}">${s}</button>`).join("")}</div>
+ <p><a id=askopen class="action read" target="_blank" rel="noopener noreferrer">Claude のクラウドで開く ↗</a><button class=action data-action="copyAsk" id=copyask>文をコピー</button></p>
+ <p class=small>新しい会話が、この内容を入れた状態で開きます。送信は Claude の画面で押してください。前からある会話に続けたいときは、文をコピーして貼り付けてください。</p>`,
+      draw,
+    );
+    const update = () => {
+      question = $("question").value;
+      $("askopen").href =
+        "https://claude.ai/code/new?repo=" +
+        encodeURIComponent(store("repo")) +
+        "&q=" +
+        encodeURIComponent(message());
+    };
+    $("question").oninput = update;
+    update();
+  };
+  copyAsk = async () => {
+    try {
+      await navigator.clipboard.writeText(message());
+      $("copyask").textContent = "コピーしました";
+    } catch {
+      $("copyask").textContent = "コピーできません";
+    }
+  };
+  draw();
+}
+let copyAsk = () => {};
+function askText(s) {
+  const q = $("question");
+  q.value = s;
+  q.oninput();
+  q.focus();
+}
+// place: 相談のときに添える場所 [ファイル, 行]
+function show(title, html, reg, place = []) {
   if (pop.open) historyStack.push([view, pop.scrollTop]);
   else historyStack = [];
   view = reg;
   frame = null;
+  const asking = title === "Claude に相談";
+  if (!asking) where = { title, path: place[0], line: place[1] };
+  $("ask").hidden = asking;
   pop.classList.remove("wide-note", "wide-slide");
   $("title").textContent = title;
   $("back").hidden = !historyStack.length;
@@ -472,6 +573,7 @@ function taskDetail(i) {
         "",
       )}<div class=hr>${link("tasks.md", "management/tasks.md", t.line)}</div>`,
     () => taskDetail(i),
+    ["management/tasks.md", t.line],
   );
 }
 function allTasks() {
@@ -483,6 +585,7 @@ function allTasks() {
         .map((i) => taskRow(i))
         .join(""),
     allTasks,
+    ["management/tasks.md"],
   );
 }
 function statusView(log = false) {
@@ -514,6 +617,7 @@ function statusView(log = false) {
         )
         .join(""),
     () => statusView(log),
+    [a.path],
   );
 }
 function evidence() {
@@ -529,6 +633,7 @@ function evidence() {
         .join("") +
       '<div class=hr><button class=link data-action="claims">章の引用候補を見る →</button></div>',
     evidence,
+    [outlinePath(k)],
   );
 }
 function claim(line) {
@@ -537,6 +642,7 @@ function claim(line) {
     "第" + a.ch + "章　主張と引用候補",
     `<div class=focus><div class=k>引用マップの記載 · 研究者の確認前</div><h2>${esc(a.q)}</h2></div><p>${esc(a.refs)}</p><p class=small>◎ 主な根拠候補　○ 補強　△ 対比・反例</p><h3>確認状況</h3><p>${esc(a.st)}</p><p>${esc(a.note || "補足なし")}</p>${a.ids.map(refResult).join("")}<p>${link("引用マップ", "writing/citation_map.md", line)}</p>`,
     () => claim(line),
+    ["writing/citation_map.md", line],
   );
 }
 function claimResult(a) {
@@ -630,7 +736,6 @@ function library(x = "", f = "books", s = "") {
 }
 
 // 精読メモ
-let noteText = {};
 const noteBooks = (name) => Object.values(R).filter((a) => a.note === name);
 const noteButton = (name) =>
   name
@@ -661,30 +766,120 @@ function notes() {
 }
 function note(name) {
   if (!N.includes(name)) return;
-  const list = noteBooks(name),
-    again = () => note(name),
-    sha = revision;
+  const list = noteBooks(name);
+  openDoc(
+    notePath(name),
+    list[0]?.name || noteLabel(name),
+    `<div class="row wrap">${list.map((a) => chip(a.id) + statePill(a)).join("")}${link("GitHub で見る", notePath(name))}${slideButton(slideOf(name))}</div>${list.length ? `<p class=small>${esc(list[0].state)}</p>` : ""}`,
+    () => note(name),
+  );
+}
+// リポジトリの中の md を開く(原稿、骨子、構成案など)。
+function doc(path) {
+  if (!F.has(path) || !path.endsWith(".md")) return;
+  const name = path.startsWith(NOTES) && path.slice(NOTES.length, -3);
+  if (N.includes(name)) return note(name);
+  openDoc(
+    path,
+    docTitle(path),
+    `<div class="row wrap">${link("GitHub で見る", path)}<span class=small id=docdate></span></div>`,
+    () => doc(path),
+  );
+  docDate(path);
+}
+function docTitle(path) {
+  for (const [x, v] of Object.entries(D)) {
+    if (path === manuscriptPath(x)) return grp(x) + "　原稿案　" + v.short;
+    if (path === outlinePath(x)) return grp(x) + "　成立条件と図の計画";
+  }
+  return (
+    H.find((c) => c.path === path)?.title ||
+    path.split("/").pop().slice(0, -3).replaceAll("_", " ")
+  );
+}
+let docText = {},
+  images = {};
+function openDoc(path, title, top, again) {
+  const sha = revision;
   const draw = (body) => {
-    res.innerHTML = `<div class="row wrap">${list.map((a) => chip(a.id) + statePill(a)).join("")}${link("GitHub で見る", notePath(name))}${slideButton(slideOf(name))}</div>${list.length ? `<p class=small>${esc(list[0].state)}</p>` : ""}${body}`;
+    res.querySelector("#docbody").innerHTML = body;
+    loadImages(sha);
   };
-  show(list[0]?.name || noteLabel(name), "", again);
+  show(title, top + "<div id=docbody><p role=status>読み込み中</p></div>", again, [path]);
   pop.classList.add("wide-note");
-  if (noteText[name]) return draw(noteText[name]);
-  draw("<p role=status>読み込み中</p>");
+  if (docText[path]) return draw(docText[path]);
   const open = () => view === again && pop.open;
-  readFile(store("repo"), store("token"), sha, notePath(name))
+  readFile(store("repo"), store("token"), sha, path)
     .then(async (text) => {
       if (/\$/.test(text)) await loadKatex();
-      const html = noteHTML(text);
-      if (sha === revision) noteText[name] = html;
+      const html = noteHTML(text, path);
+      if (sha === revision) docText[path] = html;
       if (open()) draw(html);
     })
     .catch((e) => {
       if (open())
         draw(
-          `<p class=warning role=alert>${esc(e instanceof HttpError || e.name === "TypeError" || e.name === "TimeoutError" ? explain(e) : "メモを表示できません。GitHub で開いてください。")}</p>`,
+          `<p class=warning role=alert>${esc(e instanceof HttpError || e.name === "TypeError" || e.name === "TimeoutError" ? explain(e) : "本文を表示できません。GitHub で開いてください。")}</p>`,
         );
     });
+}
+// 最後に直した日と内容。取れなくても本文は読めるので、失敗しても何も出さない。
+const dates = {};
+async function docDate(path) {
+  const key = revision + path;
+  try {
+    dates[key] ??= JSON.parse(
+      await github(
+        store("repo"),
+        store("token"),
+        "commits?per_page=1&sha=" + revision + "&path=" + encodeURIComponent(path),
+        "application/vnd.github+json",
+      ),
+    )[0]?.commit;
+    const c = dates[key],
+      slot = $("docdate");
+    if (c && slot && key === revision + path && view && docTitle(path) === $("title").textContent)
+      slot.textContent =
+        "最終更新 " +
+        new Date(c.committer.date).toLocaleDateString("ja-JP") +
+        "　" +
+        c.message.split("\n")[0];
+  } catch {}
+}
+// 原稿の図も非公開なので、鍵つきで読んでから表示する。
+async function loadImages(sha) {
+  for (const img of res.querySelectorAll("img[data-path]")) {
+    const path = img.dataset.path;
+    try {
+      images[sha + path] ??= URL.createObjectURL(
+        await githubBlob(store("repo"), store("token"), sha, path),
+      );
+      img.src = images[sha + path];
+    } catch {
+      img.replaceWith("(図を読み込めません)");
+    }
+  }
+}
+function drafts() {
+  const open = (path, label, cls = "mini") =>
+    F.has(path)
+      ? `<button class="${cls}" data-action="doc" data-key="${esc(path)}">${label}</button>`
+      : "";
+  show(
+    "原稿",
+    `<h3>投稿論文</h3>${Object.entries(D)
+      .map(
+        ([x, v]) =>
+          `<div class=draft><div class="row bet"><b>${grp(x)}　${esc(v.name)}</b>${F.has(manuscriptPath(x)) ? "" : pill("原稿はまだ", "gray")}</div><div class=chips>${open(manuscriptPath(x), "原稿案を読む", "mini main")}${open(outlinePath(x), "成立条件と図の計画")}</div></div>`,
+      )
+      .join("")}
+ <h3>博士論文</h3><div class=draft><div class="row bet"><b>全体の構成案</b></div><div class=chips>${open(PLAN, "構成案を読む", "mini main")}</div></div>${H.map(
+   (c) =>
+     `<div class=draft><b>${esc(c.title)}</b><div class=chips>${open(c.path, "原稿案を読む", "mini main")}${c.notes.map((p) => open(p, esc(p.split("_").pop().slice(0, -3)))).join("")}</div></div>`,
+ ).join("")}
+ <p class=small>main に入っている最新の版です。確認前の下書きを含むので、本文の注記も見てください。</p>`,
+    drafts,
+  );
 }
 // 読み上げつきスライド。中のプログラムを動かすので、鍵に触れない隔離した枠(sandbox、別オリジン扱い)で開く。
 let slideText = {},
@@ -694,7 +889,7 @@ function slide(name) {
   const a = Object.values(R).find((v) => v.slide === name),
     again = () => slide(name),
     sha = revision;
-  show("スライド　" + (a?.name || noteLabel(name)), "<p class=wait role=status>読み込み中</p>", again);
+  show("スライド　" + (a?.name || noteLabel(name)), "<p class=wait role=status>読み込み中</p>", again, [slidePath(name)]);
   pop.classList.add("wide-slide");
   const open = () => view === again && pop.open;
   const draw = (html) => {
@@ -768,7 +963,7 @@ function math(tex, display) {
   }
 }
 // Markdown を表示用に変える。文字は必ず esc を通し、書かれた HTML は動かさない。
-function noteHTML(source) {
+function noteHTML(source, base = "") {
   const kept = [];
   const keep = (html, block = false) =>
     (block ? "\uE002" : "\uE000") + (kept.push(html) - 1) + "\uE001";
@@ -778,14 +973,20 @@ function noteHTML(source) {
     return s;
   };
   const text = source
-    .replace(/[\uE000-\uE002]/g, "")
+    .replace(/[\uE000-\uE004]/g, "")
+    .replace(/\[\[([^\]|\n]+?)\\?\|([^\]\n]+)\]\]/g, "[[$1\uE004$2]]")
     .replace(/^---\n[\s\S]*?\n---\n/, "")
+    .replace(/<\/?details>/g, "")
+    .replace(/<summary>(.*?)<\/summary>/g, "\n**$1**\n")
     .replace(
       /^([ \t]*)(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*$/gm,
       (_, pad, f, code) => pad + keep("<pre>" + esc(code) + "</pre>", true),
     )
     .replace(/(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g, (_, f, code) =>
       keep("<code>" + esc(code.trim()) + "</code>"),
+    )
+    .replace(/<!--([\s\S]*?)-->/g, (_, s) =>
+      keep('<p class="small remark">' + esc(s.trim()) + "</p>", true),
     )
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) =>
       keep("<div class=scroll>" + math(tex.trim(), true) + "</div>", true),
@@ -798,21 +999,45 @@ function noteHTML(source) {
     keep(
       `<a target="_blank" rel="noopener" href="${esc(url)}">${label} ↗</a>`,
     );
+  // 文書の中の相対リンクを、リポジトリの中の場所に直す。
+  const resolve = (url) => {
+    let p = url.split("#")[0];
+    try {
+      p = decodeURI(p);
+    } catch {}
+    const out = base.split("/").slice(0, -1);
+    for (const s of p.split("/"))
+      if (s === "..") out.pop();
+      else if (s && s !== ".") out.push(s);
+    return out.join("/");
+  };
+  const inside = (path, label) =>
+    path.endsWith(".md")
+      ? keep(
+          `<button class=inlink data-action="doc" data-key="${esc(path)}">${label}</button>`,
+        )
+      : keep(link("\uE003", path).replace("\uE003", label));
   const inline = (s) =>
     esc(
       s
-        .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => {
+        .replace(/!?\[\[([^\]|\uE004]+)(?:[|\uE004]([^\]]+))?\]\]/g, (_, target, label) => {
           const name = target.split("#")[0].split("/").pop().replace(/\.md$/, "");
           const shown = esc(label || target);
-          return keep(
-            N.includes(name)
-              ? `<button class=inlink data-action="note" data-key="${esc(name)}">${shown}</button>`
-              : "<span class=ref>" + shown + "</span>",
-          );
+          const path = N.includes(name)
+            ? notePath(name)
+            : [...F].find((p) => p === name + ".md" || p.endsWith("/" + name + ".md"));
+          return path ? inside(path, shown) : keep("<span class=ref>" + shown + "</span>");
         })
-        .replace(/!?\[([^\]\n]+)\]\(([^()\s]+(?:\([^()\s]*\)[^()\s]*)*)\)/g, (_, label, url) =>
-          /^https?:\/\//.test(url) ? outside(url, esc(label)) : label,
-        )
+        .replace(/(!?)\[([^\]\n]*)\]\(([^()\s]+(?:\([^()\s]*\)[^()\s]*)*)\)/g, (_, bang, label, url) => {
+          if (/^https?:\/\//.test(url)) return outside(url, esc(label));
+          const path = resolve(url);
+          if (!F.has(path)) return label;
+          return bang && /\.(png|jpe?g|gif|webp)$/i.test(path)
+            ? keep(
+                `<span class=fig><img data-path="${esc(path)}" alt="${esc(label)}"><small>${esc(label)}</small></span>`,
+              )
+            : inside(path, esc(label));
+        })
         .replace(
           /(?<![\w/.])(https?:\/\/|10\.\d{4,9}\/)[\w\-./?=&%#:~+;()]*[\w/]/g,
           (u, p) => outside(p.startsWith("10.") ? "https://doi.org/" + u : u, esc(u)),
@@ -908,6 +1133,11 @@ const actions = {
   orphan: () => library("", "orphan"),
   notes,
   note,
+  drafts,
+  doc,
+  ask,
+  askText,
+  copyAsk: () => copyAsk(),
   slide,
   openTab,
   jump,
@@ -951,13 +1181,13 @@ function indicate(message, warning = false) {
 function applyPending() {
   if (pop.open || !pending) return;
   const { sha, parsed, config } = pending;
-  [D, T, R, C, W, N, S] = parsed;
+  [D, T, R, C, W, N, S, H, F] = parsed;
   cfg = config;
   if (!D[k]) k = Object.keys(D)[0];
   $("topic").textContent = cfg.title ? "　/　" + cfg.title : "";
   $("goal").textContent = cfg.subtitle || "";
   revision = sha;
-  noteText = {};
+  docText = {};
   slideText = {};
   tabState = {};
   drawTabs();
@@ -1020,6 +1250,20 @@ async function github(repo, token, path, accept) {
   if (!r.ok) throw new HttpError(r.status);
   return r.text();
 }
+async function githubBlob(repo, token, sha, path) {
+  const r = await fetch(
+    "https://api.github.com/repos/" + repo + "/contents/" + encodeURI(path) + "?ref=" + sha,
+    {
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(45000),
+      headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github.raw+json" },
+    },
+  );
+  if (!r.ok) throw new HttpError(r.status);
+  const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[path.split(".").pop().toLowerCase()];
+  return new Blob([await r.arrayBuffer()], { type });
+}
 async function readFile(repo, token, sha, path) {
   return (
     await github(
@@ -1032,20 +1276,17 @@ async function readFile(repo, token, sha, path) {
     .replace(/^\uFEFF/, "")
     .replaceAll("\r\n", "\n");
 }
-// 精読メモは一覧だけを先に読み、本文は開いたときに読む。
-async function listFiles(repo, token, sha, dir, ext) {
-  const list = JSON.parse(
+// 精読メモや原稿は、一覧だけを先に読み、本文は開いたときに読む。
+async function listPaths(repo, token, sha) {
+  const { tree } = JSON.parse(
     await github(
       repo,
       token,
-      "contents/" + encodeURI(dir.slice(0, -1)) + "?ref=" + sha,
+      "git/trees/" + sha + "?recursive=1",
       "application/vnd.github+json",
     ),
   );
-  return list
-    .map((v) => v.name)
-    .filter((n) => /^\d{4}_/.test(n) && n.endsWith(ext))
-    .map((n) => n.slice(0, -ext.length));
+  return tree.filter((v) => v.type === "blob").map((v) => v.path);
 }
 async function load(repo, token) {
   const sha = (
@@ -1058,16 +1299,9 @@ async function load(repo, token) {
   const config = JSON.parse(await file(CONFIG)),
     text = {},
     missing = [];
-  const list = (dir, ext) =>
-    listFiles(repo, token, sha, dir, ext).catch((e) => {
-      if (e.status !== 404) throw e;
-      missing.push(dir + " がありません");
-      return [];
-    });
-  let noteNames, slideNames;
+  let paths;
   await Promise.all([
-    list(NOTES, ".md").then((v) => (noteNames = v)),
-    list(SLIDES, ".html").then((v) => (slideNames = v)),
+    listPaths(repo, token, sha).then((v) => (paths = v)),
     ...filesFor(config).map(async (path) => {
       try {
         text[path] = await file(path);
@@ -1077,7 +1311,7 @@ async function load(repo, token) {
       }
     }),
   ]);
-  const parsed = parse(text, config, noteNames, slideNames);
+  const parsed = parse(text, config, paths);
   parsed[4].unshift(...missing);
   return { sha, parsed, config };
 }
