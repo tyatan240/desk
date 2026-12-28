@@ -1011,3 +1011,136 @@ dialog::backdrop {
   margin-top: 4px;
   font-size: 16px;
 }
+/* 精読メモ */
+dialog.wide-note {
+  width: min(900px, 100%);
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.notebar {
+  padding-top: 0;
+}
+.res > .action.read {
+  margin-bottom: 12px;
+}
+.action.read {
+  background: var(--pop);
+  color: white;
+  margin-right: 8px;
+}
+.memo {
+  font-size: 15px;
+  line-height: 1.8;
+}
+.memo h2 {
+  font-size: 20px;
+}
+.memo h3 {
+  font-size: 18px;
+  margin-top: 28px;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--line);
+}
+.memo h4 {
+  font-size: 16px;
+  margin: 20px 0 6px;
+}
+.memo h2,
+.memo h3,
+.memo h4 {
+  scroll-margin-top: 76px;
+}
+.memo ul,
+.memo ol {
+  margin: 6px 0;
+  padding-left: 1.5em;
+}
+.memo li p {
+  margin: 2px 0;
+}
+.memo hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 20px 0;
+}
+.memo blockquote {
+  margin: 10px 0;
+  padding: 2px 14px;
+  border-left: 4px solid var(--line);
+}
+.memo pre,
+.memo .scroll {
+  overflow-x: auto;
+  overflow-wrap: normal;
+  margin: 10px 0;
+}
+.memo pre {
+  padding: 12px;
+  background: #f1f5f8;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.memo code {
+  background: #f1f5f8;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.92em;
+}
+.memo table {
+  border-collapse: collapse;
+  width: auto;
+  min-width: 60%;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.memo th,
+.memo td {
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  min-width: 8.5em;
+  text-align: left;
+  vertical-align: top;
+}
+.memo th:first-child,
+.memo td:first-child {
+  min-width: 5.5em;
+}
+.memo td b {
+  display: inline;
+  margin: 0;
+}
+.memo th {
+  background: var(--tint);
+}
+.memo .label {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 0.85em;
+  color: var(--mute);
+}
+.inlink {
+  display: inline;
+  padding: 0;
+  text-align: left;
+  color: var(--pop);
+  text-decoration: underline;
+}
+.tocbox {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.toc {
+  display: block;
+  width: 100%;
+  padding: 7px 0;
+  text-align: left;
+}
+.toc.t4 {
+  padding-left: 1.4em;
+  font-size: 14px;
+}

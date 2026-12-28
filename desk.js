@@ -17,7 +17,7 @@ function head(h, b = "", f = "") {
   return `<div class=head><h2>${h}</h2>${b ? `<button data-action="${f}">${b} →</button>` : ""}</div>`;
 }
 const grp = (x) => "P-" + x;
-let D, T, R, C, W, cfg, revision;
+let D, T, R, C, W, N, cfg, revision;
 const CONFIG = "management/research_desk/config.json";
 const COMMON = [
   "research/objectives.md",
@@ -25,6 +25,8 @@ const COMMON = [
   "writing/citation_map.md",
   "Reports/literature/文献リスト.md",
 ];
+const NOTES = "Reports/literature/",
+  notePath = (name) => NOTES + name + ".md";
 const statusPath = (v) => "themes/" + v.dir + "/STATUS.md",
   outlinePath = (x) => "writing/papers/P-" + x + "/outline.md";
 const filesFor = (config) => [
@@ -35,7 +37,7 @@ const filesFor = (config) => [
   ]),
 ];
 // 書式の乱れは、その場所だけに印を付けて残りを表示する。
-function parse(filesText, config) {
+function parse(filesText, config, noteNames = []) {
   const [goals, tasks, cites, refs] = COMMON.map((path) => filesText[path] || "");
   const warnings = [];
   const d = {},
@@ -73,7 +75,17 @@ function parse(filesText, config) {
       title: b.match(/^- [*]{2}タイトル.*?[*]{2}[:：] *(.*)/m)?.[1] || "",
       state: b.match(/^- [*]{2}状態[*]{2}[:：] *(.*)/m)?.[1] || "状態未記入",
       line: refs.slice(0, m.index).split("\n").length,
+      note:
+        b
+          .match(/^- [*]{2}個別メモ[*]{2}[:：] *\[\[([^\]|#]+)/m)?.[1]
+          .split("/")
+          .pop()
+          .replace(/\.md$/, "") || "",
     };
+    if (r[id].note && !noteNames.includes(r[id].note)) {
+      warnings.push(id + " の精読メモ " + r[id].note + " が見つかりません");
+      r[id].note = "";
+    }
   }
   need(Object.keys(r), "文献リスト");
   let chapter = "";
@@ -228,7 +240,7 @@ function parse(filesText, config) {
       reading,
     };
   }
-  return [d, t, r, c, warnings];
+  return [d, t, r, c, warnings, noteNames];
 }
 let k = "",
   selected = "",
@@ -307,7 +319,7 @@ function reading() {
  <div class="note row wrap"><span>${a.reading.length ? "読書タスクを優先" : "章から抜粋"}　</span>${extras.map((id) => `<button class=mini data-action="choose" data-key="${id}">${id}</button>`).join("")}<button class=link data-action="claims">第${a.ch}章の主張 ${claimSet(k).length} 件 →</button></div></div>
  <div class="panel reverse" id=reverse>${
    b
-     ? `<div class="row bet pad"><span class=k>文献 → 主張　/　全章</span><button class=link data-action="paper" data-key="${selected}">書誌・確認状況 →</button></div>
+     ? `<div class="row bet pad"><span class=k>文献 → 主張　/　全章</span><button class=link data-action="paper" data-key="${selected}">書誌・確認状況 →</button></div>${b.note ? `<div class="pad notebar">${noteButton(b.note)}</div>` : ""}
  <div class="row inset">${tag(selected)}<b class=fill>${esc(b.name)}</b>${statePill(b)}</div><div class="inset compact muted">${esc(b.desc)}</div>
  ${list.map((v) => `<button class="task related" data-action="claim" data-key="${v.line}"><span class=mono>第${v.ch}章</span><span class=fill>${esc(v.q)}<small>${esc(v.note || v.st)}</small></span>›</button>`).join("") || "<div class=note>引用先は未登録です。読む候補として扱ってください。</div>"}
  ${tasks.length ? '<div class="note row wrap">文献 ID がある作業　' + tasks.map((i) => `<button class=mini data-action="taskDetail" data-key="${i}">${T[i].id}</button>`).join("") + "</div>" : ""}`
@@ -350,7 +362,7 @@ function render() {
        `<button aria-pressed="${k == x}" class="theme ${x == k ? "active" : ""}" data-action="select" data-key="${x}"><span class="row bet">${tag("P-" + x)}<span class=mono>第${v.ch}章</span></span><b>${esc(v.name)}</b><small>${esc(v.stage)}</small><small class=cut>${v.errors.length ? "⚠ 読み取れない所があります" : esc(v.block)}</small></button>`,
    )
    .join("")}
- <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
+ <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="notes">精読メモを読む　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
  <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}</div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
  <div class=stack id=reading>${reading()}</div>
  <div class=stack>
@@ -373,7 +385,7 @@ function paper(id) {
   show(
     id + "　書誌と関連主張",
     `<h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p><p class=muted>${esc(a.title)}</p><div class=focus><b>台帳の状態</b><p>${esc(a.state)}</p>${a.line ? link("文献台帳を見る", "Reports/literature/文献リスト.md", a.line) : ""}</div>
- <button class=action data-action="choose" data-key="${id}">この文献を中央に表示</button>
+ ${a.note ? noteButton(a.note) : ""}<button class=action data-action="choose" data-key="${id}">この文献を中央に表示</button>
  <h3>引用マップの関連主張　${cs.length} 件</h3>${cs.map(claimResult).join("") || "<p>この ID の引用先は未登録です。</p>"}<h3>この ID がある未完了の作業</h3>${
    Object.keys(T)
      .filter((i) => (T[i].body.match(/\b[A-Z]-\d+\b/g) || []).includes(id))
@@ -399,6 +411,7 @@ function show(title, html, reg) {
   if (pop.open) historyStack.push([view, pop.scrollTop]);
   else historyStack = [];
   view = reg;
+  pop.classList.remove("wide-note");
   $("title").textContent = title;
   $("back").hidden = !historyStack.length;
   res.innerHTML = html;
@@ -504,13 +517,13 @@ function refResult(id) {
   let a = R[id],
     arr = C.filter((v) => v.ids.includes(id)),
     n = arr.length;
-  return `<button class=result data-action="paper" data-key="${id}">${tag(id)}　${esc(a.name)}<b>${esc(a.desc)}</b>${n ? "<div class=compact>第" + arr[0].ch + "章　" + esc(arr[0].q) + (n > 1 ? "　ほか " + (n - 1) + " 件" : "") + "</div>" : ""}<small>${n ? "関連主張 " + n + " 件" : "引用先未登録"}　·　${esc(a.state.slice(0, 35))}</small></button>`;
+  return `<button class=result data-action="paper" data-key="${id}">${tag(id)}　${esc(a.name)}<b>${esc(a.desc)}</b>${n ? "<div class=compact>第" + arr[0].ch + "章　" + esc(arr[0].q) + (n > 1 ? "　ほか " + (n - 1) + " 件" : "") + "</div>" : ""}<small>${a.note ? "精読メモあり　·　" : ""}${n ? "関連主張 " + n + " 件" : "引用先未登録"}　·　${esc(a.state.slice(0, 35))}</small></button>`;
 }
 function library(x = "", f = "books", s = "") {
   let data = { x, f, s };
   show(
     "文献と主張を探す",
-    `<input id=query aria-label="文献・主張の検索" placeholder="ID・著者・論文名・主張で検索" value="${esc(s)}"><div class=tools><select id=scope aria-label="テーマ"><option value="">全章</option>${Object.keys(
+    `<button class="action read" data-action="notes">精読メモの一覧　${N.length} 件</button><input id=query aria-label="文献・主張の検索" placeholder="ID・著者・論文名・主張で検索" value="${esc(s)}"><div class=tools><select id=scope aria-label="テーマ"><option value="">全章</option>${Object.keys(
       D,
     )
       .map(
@@ -587,6 +600,214 @@ function library(x = "", f = "books", s = "") {
   search();
 }
 
+// 精読メモ
+let noteText = {};
+const noteBooks = (name) => Object.values(R).filter((a) => a.note === name);
+const noteButton = (name) =>
+  `<button class="action read" data-action="note" data-key="${esc(name)}">精読メモを読む</button>`;
+const noteLabel = (name) => name.replace(/^(\d{4})_/, "$1　").replaceAll("_", " ");
+function notes() {
+  show(
+    "精読メモ　" + N.length + " 件",
+    [...N]
+      .sort((a, b) => b.localeCompare(a))
+      .map((name) => {
+        const list = noteBooks(name),
+          a = list[0];
+        return `<button class=result data-action="note" data-key="${esc(name)}">${list.map((v) => tag(v.id)).join(" ") || pill("文献リスト未登録", "amber")}　${esc(a ? a.name : noteLabel(name))} ${a ? statePill(a) : ""}${a ? "<b>" + esc(a.desc) + "</b>" : ""}</button>`;
+      })
+      .join("") || "<p>精読メモはまだありません。</p>",
+    notes,
+  );
+}
+function note(name) {
+  if (!N.includes(name)) return;
+  const list = noteBooks(name),
+    again = () => note(name),
+    sha = revision;
+  const draw = (body) => {
+    res.innerHTML = `<div class="row wrap">${list.map((a) => chip(a.id) + statePill(a)).join("")}${link("GitHub で見る", notePath(name))}</div>${list.length ? `<p class=small>${esc(list[0].state)}</p>` : ""}${body}`;
+  };
+  show(list[0]?.name || noteLabel(name), "", again);
+  pop.classList.add("wide-note");
+  if (noteText[name]) return draw(noteText[name]);
+  draw("<p role=status>読み込み中</p>");
+  const open = () => view === again && pop.open;
+  readFile(store("repo"), store("token"), sha, notePath(name))
+    .then(async (text) => {
+      if (/\$/.test(text)) await loadKatex();
+      const html = noteHTML(text);
+      if (sha === revision) noteText[name] = html;
+      if (open()) draw(html);
+    })
+    .catch((e) => {
+      if (open())
+        draw(
+          `<p class=warning role=alert>${esc(e instanceof HttpError || e.name === "TypeError" || e.name === "TimeoutError" ? explain(e) : "メモを表示できません。GitHub で開いてください。")}</p>`,
+        );
+    });
+}
+function jump(i) {
+  res.querySelectorAll(".memo h2,.memo h3,.memo h4")[i]?.scrollIntoView();
+}
+// 数式の表示(KaTeX)は大きいので、数式のあるメモを開いたときだけ読む。失敗したら式をそのまま出す。
+let katexLoad;
+function loadKatex() {
+  return (katexLoad ||= new Promise((ok) => {
+    const s = document.createElement("script");
+    s.src = "katex.min.js";
+    s.onload = ok;
+    s.onerror = () => {
+      katexLoad = null;
+      ok();
+    };
+    document.head.append(s);
+  }));
+}
+function math(tex, display) {
+  try {
+    return katex.renderToString(tex, {
+      output: "mathml",
+      displayMode: display,
+      throwOnError: true,
+      strict: "ignore",
+    });
+  } catch {
+    return "<code>" + esc(tex) + "</code>";
+  }
+}
+// Markdown を表示用に変える。文字は必ず esc を通し、書かれた HTML は動かさない。
+function noteHTML(source) {
+  const kept = [];
+  const keep = (html, block = false) =>
+    (block ? "\uE002" : "\uE000") + (kept.push(html) - 1) + "\uE001";
+  const restore = (s) => {
+    while (/[\uE000\uE002]\d+\uE001/.test(s))
+      s = s.replace(/[\uE000\uE002](\d+)\uE001/g, (_, i) => kept[i]);
+    return s;
+  };
+  const text = source
+    .replace(/[\uE000-\uE002]/g, "")
+    .replace(/^---\n[\s\S]*?\n---\n/, "")
+    .replace(
+      /^([ \t]*)(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*$/gm,
+      (_, pad, f, code) => pad + keep("<pre>" + esc(code) + "</pre>", true),
+    )
+    .replace(/(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g, (_, f, code) =>
+      keep("<code>" + esc(code.trim()) + "</code>"),
+    )
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) =>
+      keep("<div class=scroll>" + math(tex.trim(), true) + "</div>", true),
+    )
+    .replace(/\$(?![\s$])([^$\n]*?[^$\s])\$(?!\d)/g, (_, tex) =>
+      keep(math(tex, false)),
+    )
+    .replace(/\\([|*_`$\[\]<>#\\-])/g, (_, c) => keep(esc(c)));
+  const outside = (url, label) =>
+    keep(
+      `<a target="_blank" rel="noopener" href="${esc(url)}">${label} ↗</a>`,
+    );
+  const inline = (s) =>
+    esc(
+      s
+        .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => {
+          const name = target.split("#")[0].split("/").pop().replace(/\.md$/, "");
+          const shown = esc(label || target);
+          return keep(
+            N.includes(name)
+              ? `<button class=inlink data-action="note" data-key="${esc(name)}">${shown}</button>`
+              : "<span class=ref>" + shown + "</span>",
+          );
+        })
+        .replace(/!?\[([^\]\n]+)\]\(([^()\s]+(?:\([^()\s]*\)[^()\s]*)*)\)/g, (_, label, url) =>
+          /^https?:\/\//.test(url) ? outside(url, esc(label)) : label,
+        )
+        .replace(
+          /(?<![\w/.])(https?:\/\/|10\.\d{4,9}\/)[\w\-./?=&%#:~+;()]*[\w/]/g,
+          (u, p) => outside(p.startsWith("10.") ? "https://doi.org/" + u : u, esc(u)),
+        ),
+    )
+      .replace(/\*\*(?!\s)(.+?)\*\*/g, "<b>$1</b>")
+      .replace(/(?<![*\w])\*(?![\s*])([^*\n]+?)\*(?![*\w])/g, "<i>$1</i>")
+      .replace(/~~(.+?)~~/g, "<s>$1</s>")
+      .replace(/\[(事実|推測|仮説|要確認|要根拠)\]/g, "<span class=label>$1</span>");
+  const cells = (l) =>
+    l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => inline(c.trim()));
+  const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/,
+    HR = /^\s*([-*_])(?:\s*\1){2,}\s*$/,
+    HEAD = /^(#{1,6})\s+(.+?)\s*#*$/,
+    RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/,
+    BLOCK = /^\s*\uE002\d+\uE001\s*$/;
+  const toc = [];
+  const isTable = (l, i) =>
+    l[i].includes("|") && i + 1 < l.length && l[i + 1].includes("-") && l[i + 1].includes("|") && RULE.test(l[i + 1]);
+  const starts = (l, i) =>
+    !l[i].trim() || ITEM.test(l[i]) || HR.test(l[i]) || HEAD.test(l[i]) || BLOCK.test(l[i]) || /^\s*>/.test(l[i]) || isTable(l, i);
+  function blocks(l) {
+    let out = "",
+      i = 0;
+    while (i < l.length) {
+      const s = l[i];
+      let m;
+      if (!s.trim()) i++;
+      else if (BLOCK.test(s)) (out += s.trim()), i++;
+      else if (HR.test(s)) (out += "<hr>"), i++;
+      else if ((m = s.match(HEAD))) {
+        const n = Math.min(4, m[1].length + 1),
+          h = inline(m[2]);
+        toc.push([n, h]);
+        out += `<h${n}>${h}</h${n}>`;
+        i++;
+      } else if (isTable(l, i)) {
+        out += "<div class=scroll><table><tr>" + cells(s).map((c) => "<th>" + c + "</th>").join("") + "</tr>";
+        for (i += 2; i < l.length && l[i].includes("|") && l[i].trim(); i++)
+          out += "<tr>" + cells(l[i]).map((c) => "<td>" + c + "</td>").join("") + "</tr>";
+        out += "</table></div>";
+      } else if (/^\s*>/.test(s)) {
+        const q = [];
+        while (i < l.length && /^\s*>/.test(l[i])) q.push(l[i++].replace(/^\s*> ?/, ""));
+        out += "<blockquote>" + blocks(q) + "</blockquote>";
+      } else if ((m = s.match(ITEM))) {
+        const base = m[1].length,
+          ordered = /\d/.test(m[2]);
+        out += ordered ? `<ol start=${parseInt(m[2])}>` : "<ul>";
+        while (i < l.length && (m = l[i].match(ITEM)) && m[1].length <= base + 1 && /\d/.test(m[2]) === ordered && !HR.test(l[i])) {
+          const body = [m[3].replace(/^\[( |x|X)\] /, (_, c) => (c === " " ? "☐ " : "☑ "))];
+          for (i++; i < l.length; i++) {
+            const pad = l[i].match(/^\s*/)[0].length;
+            if (l[i].trim() ? pad <= base + 1 : !(l[i + 1] && l[i + 1].trim() && l[i + 1].match(/^\s*/)[0].length > base + 1)) break;
+            body.push(l[i]);
+          }
+          const pads = body.slice(1).filter((x) => x.trim()).map((x) => x.match(/^\s*/)[0].length),
+            cut = pads.length ? Math.min(...pads) : 0;
+          out += "<li>" + blocks([body[0], ...body.slice(1).map((x) => x.slice(cut))]) + "</li>";
+          // 項目の間の空行では、番号を振り直さない。
+          let j = i;
+          while (j < l.length && !l[j].trim()) j++;
+          if (j > i && j < l.length && (m = l[j].match(ITEM)) && Math.abs(m[1].length - base) <= 1 && /\d/.test(m[2]) === ordered && !HR.test(l[j])) i = j;
+        }
+        out += ordered ? "</ol>" : "</ul>";
+      } else {
+        const p = [inline(s.trim())];
+        for (i++; i < l.length && !starts(l, i); i++) p.push(inline(l[i].trim()));
+        out += "<p>" + p.join("<br>") + "</p>";
+      }
+    }
+    return out;
+  }
+  const body = blocks(text.split("\n"));
+  const plainHead = (h) => h.replace(/<[^>]*>/g, "");
+  const index = toc
+    .map(([n, h], i) => [n, plainHead(h), i])
+    .filter(([n]) => n <= 4)
+    .map(([n, h, i]) => `<button class="toc t${n}" data-action="jump" data-key="${i}">${h}</button>`)
+    .join("");
+  return restore(
+    (toc.length > 2 ? `<details class=tocbox><summary>目次</summary>${index}</details>` : "") +
+      "<article class=memo>" + body + "</article>",
+  );
+}
+
 // All actions are explicit. Markdown is never evaluated as markup or code.
 const actions = {
   library: () => library(),
@@ -594,6 +815,9 @@ const actions = {
   claims: () => library(k, "claims"),
   gap: () => library("", "gap"),
   orphan: () => library("", "orphan"),
+  notes,
+  note,
+  jump,
   status: () => statusView(),
   logs: () => statusView(true),
   evidence,
@@ -635,12 +859,13 @@ function indicate(message, warning = false) {
 function applyPending() {
   if (pop.open || !pending) return;
   const { sha, parsed, config } = pending;
-  [D, T, R, C, W] = parsed;
+  [D, T, R, C, W, N] = parsed;
   cfg = config;
   if (!D[k]) k = Object.keys(D)[0];
   $("topic").textContent = cfg.title ? "　/　" + cfg.title : "";
   $("goal").textContent = cfg.subtitle || "";
   revision = sha;
+  noteText = {};
   pending = null;
   $("revision").textContent = "main · " + sha.slice(0, 7);
   document
@@ -690,6 +915,33 @@ async function github(repo, token, path, accept) {
   if (!r.ok) throw new HttpError(r.status);
   return r.text();
 }
+async function readFile(repo, token, sha, path) {
+  return (
+    await github(
+      repo,
+      token,
+      "contents/" + encodeURI(path) + "?ref=" + sha,
+      "application/vnd.github.raw+json",
+    )
+  )
+    .replace(/^\uFEFF/, "")
+    .replaceAll("\r\n", "\n");
+}
+// 精読メモは一覧だけを先に読み、本文は開いたときに読む。
+async function listNotes(repo, token, sha) {
+  const list = JSON.parse(
+    await github(
+      repo,
+      token,
+      "contents/" + encodeURI(NOTES.slice(0, -1)) + "?ref=" + sha,
+      "application/vnd.github+json",
+    ),
+  );
+  return list
+    .map((v) => v.name)
+    .filter((n) => /^\d{4}_.+\.md$/.test(n))
+    .map((n) => n.slice(0, -3));
+}
 async function load(repo, token) {
   const sha = (
     await github(repo, token, "commits/main", "application/vnd.github.sha")
@@ -697,22 +949,20 @@ async function load(repo, token) {
   if (!/^[a-f0-9]{40}$/.test(sha)) throw Error("Invalid version");
   if (sha === revision) return null;
   // すべて同じ版から読む。
-  const file = async (path) =>
-    (
-      await github(
-        repo,
-        token,
-        "contents/" + encodeURI(path) + "?ref=" + sha,
-        "application/vnd.github.raw+json",
-      )
-    )
-      .replace(/^\uFEFF/, "")
-      .replaceAll("\r\n", "\n");
+  const file = (path) => readFile(repo, token, sha, path);
   const config = JSON.parse(await file(CONFIG)),
     text = {},
     missing = [];
-  await Promise.all(
-    filesFor(config).map(async (path) => {
+  let noteNames = [];
+  await Promise.all([
+    listNotes(repo, token, sha).then(
+      (v) => (noteNames = v),
+      (e) => {
+        if (e.status !== 404) throw e;
+        missing.push(NOTES + " がありません");
+      },
+    ),
+    ...filesFor(config).map(async (path) => {
       try {
         text[path] = await file(path);
       } catch (e) {
@@ -720,8 +970,8 @@ async function load(repo, token) {
         missing.push(path + " がありません");
       }
     }),
-  );
-  const parsed = parse(text, config);
+  ]);
+  const parsed = parse(text, config, noteNames);
   parsed[4].unshift(...missing);
   return { sha, parsed, config };
 }
