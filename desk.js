@@ -308,16 +308,16 @@ function taskRow(i) {
     ? `<button class=task data-action="taskDetail" data-key="${Number(i)}"><span class=mono>${a.id}</span><span class=fill>${esc(a.title)}</span>${a.due ? pill(a.due.slice(5).replace("-", "/"), "amber") : ""}</button>`
     : "";
 }
-// 成立条件の状態。表の言葉は「まだ」「一部」「済み」。ほかの言葉はそのまま出し、済みには数えない。
+// 成立条件の状態。outline.md の言葉は「まだ」「一部」「そろった」。ほかの言葉はそのまま出し、そろったとは数えない。
 const evState = (s) =>
-  /^(済|完了)/.test(s) ? "done" : s.startsWith("一部") ? "part" : "todo";
+  /^そろった/.test(s) ? "done" : s.startsWith("一部") ? "part" : "todo";
 const evPill = (s) =>
   pill(esc(s), { done: "", part: "blue", todo: "gray" }[evState(s)]);
 function progress(a) {
   const n = (key) => a.ev.filter((row) => evState(row[2]) === key).length;
   return `<div class="panel evs">${head("論文の成立まで", "くわしく", "evidence")}
- <div class=meter role=img aria-label="済み ${n("done")}、一部 ${n("part")}、まだ ${n("todo")}">${a.ev.map((row) => `<i class=${evState(row[2])}></i>`).join("")}</div>
- <div class="compact muted count">示すこと ${a.ev.length} 件　済み ${n("done")}・一部 ${n("part")}・まだ ${n("todo")}</div>
+ <div class=meter role=img aria-label="そろった ${n("done")}、一部 ${n("part")}、まだ ${n("todo")}">${a.ev.map((row) => `<i class=${evState(row[2])}></i>`).join("")}</div>
+ <div class="compact muted count">示すこと ${a.ev.length} 件　そろった ${n("done")}・一部 ${n("part")}・まだ ${n("todo")}</div>
  ${a.ev.map(([q, e, s]) => `<div class="ev row bet"><div class=fill><b>${esc(q)}</b><small>${esc(e)}</small></div>${evPill(s)}</div>`).join("")}<div class="pad todraft">${F.has(manuscriptPath(k)) ? `<button class=link data-action="doc" data-key="${manuscriptPath(k)}">原稿案を読む →</button>` : "<span class=small>投稿論文の原稿はまだありません</span>"}</div></div>`;
 }
 // 読書タスクの文献、設定の文献、章の引用マップの順。読み終えたものは出さない。
