@@ -226,6 +226,7 @@ function parse(filesText, config, noteNames = [], slideNames = []) {
     need(todo, "次にやること(STATUS.md)", [], errors);
     d[x] = {
       name,
+      short: v.short || name,
       ch,
       stage,
       path,
@@ -346,6 +347,9 @@ function select(x) {
     a.candidates[0] ||
     "";
   render();
+  // スマホでは切り替えの帯が上に固定されるので、下まで読んでいたら内容の先頭へ戻す。
+  const top = $("app").getBoundingClientRect().top + scrollY;
+  if (scrollY > top) scrollTo(0, top);
 }
 function render() {
   $("tcount").textContent = "タスク " + Object.keys(T).length;
@@ -366,11 +370,11 @@ function render() {
  <aside>${head("研究テーマ")}${Object.entries(D)
    .map(
      ([x, v]) =>
-       `<button aria-pressed="${k == x}" class="theme ${x == k ? "active" : ""}" data-action="select" data-key="${x}"><span class="row bet">${tag("P-" + x)}<span class=mono>第${v.ch}章</span></span><b>${esc(v.name)}</b><small>${esc(v.stage)}</small><small class=cut>${v.errors.length ? "⚠ 読み取れない所があります" : esc(v.block)}</small></button>`,
+       `<button aria-pressed="${k == x}" class="theme ${x == k ? "active" : ""}" data-action="select" data-key="${x}"><span class="row bet">${tag("P-" + x)}<span class=mono>第${v.ch}章</span></span><b class=long>${esc(v.name)}</b><b class=short>${esc(v.short)}</b><small>${esc(v.stage)}</small><small class=cut>${v.errors.length ? "⚠ 読み取れない所があります" : esc(v.block)}</small></button>`,
    )
    .join("")}
  <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
- <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}</div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
+ <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
  <div class=stack id=reading>${reading()}</div>
  <div class=stack>
  <div class=panel>${head("次の作業", "計画を開く", "status")}${a.todo
@@ -413,6 +417,55 @@ function sources() {
  <h3>この端末の設定</h3><p>GitHub の鍵はこの端末のブラウザーだけに保存しています。端末を手放すときは消し、GitHub でも鍵を無効にしてください。</p><button class=action data-action="forget">この端末から鍵を消す</button>`,
     sources,
   );
+}
+// スマホの下のタブ。開いている画面(dialog)の外は押せなくなるので、同じタブを画面の中にも置く。
+const TABS = {
+  home: ["ホーム", "M3 11 12 4l9 7M6 9.5V20h12V9.5"],
+  library: ["文献・主張", "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"],
+  notes: ["精読メモ", "M5 4h14v16H5zM8.5 9h7M8.5 13h7"],
+  tasks: ["タスク", "M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6.5h9M11 12.5h9M11 18.5h9"],
+  sources: ["使い方", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 11v5M12 8v.2"],
+};
+let tab = "home",
+  tabState = {};
+const tabBars = [document.body, pop].map((parent) => {
+  const bar = document.createElement("div");
+  bar.className = "tabbar";
+  bar.setAttribute("role", "navigation");
+  bar.hidden = true;
+  parent.append(bar);
+  return bar;
+});
+function drawTabs() {
+  for (const bar of tabBars) {
+    bar.hidden = !revision;
+    bar.innerHTML = Object.entries(TABS)
+      .map(
+        ([key, [name, path]]) =>
+          `<button data-action="openTab" data-key="${key}" ${key === tab ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${name}</button>`,
+      )
+      .join("");
+  }
+}
+// ほかのタブへ移っても、戻れば読んでいた所から続ける。今のタブをもう一度押すと、そのタブの最初へ戻る。
+function openTab(next) {
+  const again = next === tab,
+    old = tabState[next];
+  if (tab !== "home" && pop.open)
+    tabState[tab] = { view, y: pop.scrollTop, stack: historyStack.slice() };
+  if (next === "home") {
+    if (again && !pop.open) scrollTo({ top: 0, behavior: "smooth" });
+    tab = next;
+    pop.close();
+    return drawTabs();
+  }
+  tab = next;
+  const keep = !again && old;
+  (keep ? old.view : actions[next])();
+  historyStack = keep ? old.stack : [];
+  $("back").hidden = !historyStack.length;
+  pop.scrollTop = keep ? old.y : 0;
+  drawTabs();
 }
 function show(title, html, reg) {
   if (pop.open) historyStack.push([view, pop.scrollTop]);
@@ -482,7 +535,9 @@ function statusView(log = false) {
     link("STATUS.md", a.path) +
       "　" +
       link("詳細記録", a.path.replace("STATUS", "記録")) +
-      `<div class=focus>${esc(a.purpose)}<p>${esc(a.status)}　${esc(a.role)}</p></div>` +
+      (log
+        ? ""
+        : `<h3>目的　${pill(importance(a))}</h3><div class=focus><b>${esc(a.purpose)}</b><p class=small>${esc(a.status)}　${esc(a.role)}</p></div><h3>障害</h3><div class=record>${esc(a.block)}</div>`) +
       sections
         .map(
           ([h, l]) =>
@@ -888,6 +943,7 @@ const actions = {
   notes,
   note,
   slide,
+  openTab,
   jump,
   status: () => statusView(),
   logs: () => statusView(true),
@@ -938,6 +994,8 @@ function applyPending() {
   revision = sha;
   noteText = {};
   slideText = {};
+  tabState = {};
+  drawTabs();
   pending = null;
   $("revision").textContent = "main · " + sha.slice(0, 7);
   document
@@ -959,6 +1017,12 @@ function report(message = "") {
 }
 pop.addEventListener("close", () => {
   // 枠を外して、読み上げを止める。
+  if (!pop.open && tab !== "home") {
+    // 「閉じる」で閉じたタブは、次は最初から開く。
+    delete tabState[tab];
+    tab = "home";
+    drawTabs();
+  }
   if (frame && !pop.open) {
     res.innerHTML = "";
     frame = null;
