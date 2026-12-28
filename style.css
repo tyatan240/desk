@@ -1331,3 +1331,76 @@ dialog.wide-slide[open] {
     scroll-margin-top: 66px;
   }
 }
+/* 論文の成立まで・次に読む文献 */
+.meter {
+  display: flex;
+  gap: 4px;
+  padding: 2px 16px 0;
+}
+.meter i {
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  background: #dfe6eb;
+}
+.meter .done {
+  background: var(--pop);
+}
+.meter .part {
+  background: linear-gradient(90deg, var(--pop) 50%, #dfe6eb 50%);
+}
+.evs .count {
+  padding: 6px 16px 10px;
+}
+.ev,
+.nextbook {
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.ev small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+}
+.ev .pill {
+  flex: none;
+}
+.nextbook .open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+}
+.nextbook .open > span {
+  display: flex;
+  margin-bottom: 4px;
+}
+.nextbook .chips {
+  align-items: center;
+  margin: 4px 0 0;
+}
+@media (max-width: 700px) {
+  .grid > .stack {
+    display: contents;
+  }
+  .grid > * {
+    order: 1;
+  }
+  .grid > aside,
+  .grid > .purpose {
+    order: 0;
+  }
+  .grid .evs {
+    order: 2;
+  }
+  .grid .books {
+    order: 3;
+  }
+  .grid > .stack > .panel:not(.nextwork, .evs, .books) {
+    order: 4;
+  }
+  .nextbook .mini {
+    padding: 6px 12px;
+  }
+}

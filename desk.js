@@ -243,7 +243,6 @@ function parse(filesText, config, noteNames = [], slideNames = []) {
       tasks: keys,
       ev: need(ev, "成立条件(outline.md)", [["(読み取れません)", "", "不明"]], errors),
       errors,
-      point: v.point || "",
       candidates,
       reading,
     };
@@ -251,7 +250,6 @@ function parse(filesText, config, noteNames = [], slideNames = []) {
   return [d, t, r, c, warnings, noteNames, slideNames];
 }
 let k = "",
-  selected = "",
   historyStack = [],
   view;
 const claimSet = (x) => C.filter((v) => v.ch.split("、").includes(D[x].ch));
@@ -287,65 +285,33 @@ function taskRow(i) {
     ? `<button class=task data-action="taskDetail" data-key="${Number(i)}"><span class=mono>${a.id}</span><span class=fill>${esc(a.title)}</span>${a.due ? pill(a.due.slice(5).replace("-", "/"), "amber") : ""}</button>`
     : "";
 }
-function reason(id) {
-  const a = R[id],
-    list = matches(id),
-    v = list.find((o) => o.ch === D[k].ch) || list[0];
-  return v ? "第" + v.ch + "章　" + v.q : "引用先未登録　" + a.desc;
+// 成立条件の状態。表の言葉は「まだ」「一部」「済み」。ほかの言葉はそのまま出し、済みには数えない。
+const evState = (s) =>
+  /^(済|完了)/.test(s) ? "done" : s.startsWith("一部") ? "part" : "todo";
+const evPill = (s) =>
+  pill(esc(s), { done: "", part: "blue", todo: "gray" }[evState(s)]);
+function progress(a) {
+  const n = (key) => a.ev.filter((row) => evState(row[2]) === key).length;
+  return `<div class="panel evs">${head("論文の成立まで", "くわしく", "evidence")}
+ <div class=meter role=img aria-label="済み ${n("done")}、一部 ${n("part")}、まだ ${n("todo")}">${a.ev.map((row) => `<i class=${evState(row[2])}></i>`).join("")}</div>
+ <div class="compact muted count">示すこと ${a.ev.length} 件　済み ${n("done")}・一部 ${n("part")}・まだ ${n("todo")}</div>
+ ${a.ev.map(([q, e, s]) => `<div class="ev row bet"><div class=fill><b>${esc(q)}</b><small>${esc(e)}</small></div>${evPill(s)}</div>`).join("")}</div>`;
 }
-function book(id) {
-  const a = R[id];
-  return `<button class="book ${selected == id ? "picked" : ""}" data-action="choose" data-key="${id}">${tag(id)}<span class=fill><span class="row bet"><strong>${esc(a.name)}</strong>${statePill(a)}</span><span class="why cut">${esc(reason(id))}</span></span><span>›</span></button>`;
-}
-function choose(id) {
-  selected = id;
-  if (pop.open) pop.close();
-  historyStack = [];
-  $("reading").innerHTML = reading();
-  if (
-    $("reverse").getBoundingClientRect().bottom > innerHeight ||
-    $("reverse").getBoundingClientRect().top < 0
-  )
-    $("reverse").scrollIntoView({ block: "nearest" });
-}
-function reading() {
-  const a = D[k],
-    ids = a.candidates.slice(0, 3),
-    list = selected ? matches(selected) : [],
-    b = R[selected];
-  const tasks = Object.keys(T).filter((i) =>
-    (T[i].body.match(/\b[A-Z]-\d+\b/g) || []).includes(selected),
-  );
-  const extras = a.candidates
-    .filter((i) => !ids.includes(i))
-    .sort((l, r) => matches(r).length - matches(l).length)
-    .slice(0, 4);
-  const point =
-    (a.point && a.ev.find((row) => row[0].includes(a.point))) || a.ev[0];  return `<div class=panel>${head("読む候補と関連主張", "関連 " + a.candidates.length + " 件", "related")}
- <div class=focus><div class="row bet"><span class=k>論文で示すこと・案</span><button class=link data-action="evidence">成立条件 →</button></div><h3>${esc(point[0])}</h3><div class=compact>必要な根拠　${esc(point[1])}</div></div>
- ${ids.map(book).join("") || "<div class=note>この章には文献 ID の登録がありません。</div>"}
- <div class="note row wrap"><span>${a.reading.length ? "読書タスクを優先" : "章から抜粋"}　</span>${extras.map((id) => `<button class=mini data-action="choose" data-key="${id}">${id}</button>`).join("")}<button class=link data-action="claims">第${a.ch}章の主張 ${claimSet(k).length} 件 →</button></div></div>
- <div class="panel reverse" id=reverse>${
-   b
-     ? `<div class="row bet pad"><span class=k>文献 → 主張　/　全章</span><button class=link data-action="paper" data-key="${selected}">書誌・確認状況 →</button></div>${b.note || b.slide ? `<div class="pad notebar">${noteButton(b.note)}${slideButton(b.slide)}</div>` : ""}
- <div class="row inset">${tag(selected)}<b class=fill>${esc(b.name)}</b>${statePill(b)}</div><div class="inset compact muted">${esc(b.desc)}</div>
- ${list.map((v) => `<button class="task related" data-action="claim" data-key="${v.line}"><span class=mono>第${v.ch}章</span><span class=fill>${esc(v.q)}<small>${esc(v.note || v.st)}</small></span>›</button>`).join("") || "<div class=note>引用先は未登録です。読む候補として扱ってください。</div>"}
- ${tasks.length ? '<div class="note row wrap">文献 ID がある作業　' + tasks.map((i) => `<button class=mini data-action="taskDetail" data-key="${i}">${T[i].id}</button>`).join("") + "</div>" : ""}`
-     : "<div class=pad>文献を選ぶと全章の関連主張を表示します。</div>"
- }</div>`;
+// 読書タスクの文献、設定の文献、章の引用マップの順。読み終えたものは出さない。
+function nextBooks(a) {
+  const list = a.candidates.filter((id) => shortState(R[id]) !== "読了");
+  return `<div class="panel books">${head("次に読む文献", "すべて " + a.candidates.length + " 件", "related")}${
+    list
+      .slice(0, 3)
+      .map((id) => {
+        const b = R[id];
+        return `<div class=nextbook><button class=open data-action="paper" data-key="${id}"><span class="row bet"><b>${esc(b.name)}</b>${statePill(b)}</span><span>${esc(b.desc)}</span></button><div class=chips>${tag(id)}${a.reading.includes(id) ? pill("読書タスク", "amber") : ""}${b.note ? `<button class=mini data-action="note" data-key="${esc(b.note)}">精読メモ</button>` : ""}${b.slide ? `<button class=mini data-action="slide" data-key="${esc(b.slide)}">▶ スライド</button>` : ""}</div></div>`;
+      })
+      .join("") || "<div class=pad>読む候補は登録されていません。</div>"
+  }</div>`;
 }
 function select(x) {
   k = x;
-  const a = D[k];
-  selected =
-    a.candidates.find(
-      (id) =>
-        matches(id).length &&
-        a.reading.includes(id) &&
-        matches(id).some((v) => v.ch === a.ch),
-    ) ||
-    a.candidates[0] ||
-    "";
   render();
   // スマホでは切り替えの帯が上に固定されるので、下まで読んでいたら内容の先頭へ戻す。
   const top = $("app").getBoundingClientRect().top + scrollY;
@@ -375,9 +341,9 @@ function render() {
    .join("")}
  <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
  <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
- <div class=stack id=reading>${reading()}</div>
+ <div class=stack>${progress(a)}${nextBooks(a)}</div>
  <div class=stack>
- <div class=panel>${head("次の作業", "計画を開く", "status")}${a.todo
+ <div class="panel nextwork">${head("次の作業", "計画を開く", "status")}${a.todo
    .slice(0, 4)
    .map((s) => {
      const taskIDs = [...s.matchAll(/T-(\d+)/g)]
@@ -386,7 +352,7 @@ function render() {
      return `<div class="plan record">${plain(s.replace(/\(T-\d+[^)]*\)/g, ""))}${taskIDs.length ? "<div class=chips>" + taskIDs.map((i) => `<button class=mini data-action="taskDetail" data-key="${i}">${T[i].id}${T[i].due ? "　" + T[i].due.slice(5).replace("-", "/") : ""}</button>`).join("") + "</div>" : ""}</div>`;
    })
    .join("")}</div>
- <div class=panel>${head("次の判断", "成立条件", "evidence")}<div class=focus>${plain(a.judge[0] || "未記録")}</div></div>
+ <div class=panel>${head("次の判断", "計画を開く", "status")}<div class=focus>${plain(a.judge[0] || "未記録")}</div></div>
  <div class=panel>${head("研究ログ", "経緯を開く", "logs")}${logs}</div>
  </div></div><footer><span>引用マップは確認前の案を含みます。引用時は原文と照合してください。</span><span>文献台帳 ${Object.values(R).filter((a) => a.line).length} 件　·　未完了タスク ${Object.keys(T).length} 件</span></footer>`;
 }
@@ -396,7 +362,7 @@ function paper(id) {
   show(
     id + "　書誌と関連主張",
     `<h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p><p class=muted>${esc(a.title)}</p><div class=focus><b>台帳の状態</b><p>${esc(a.state)}</p>${a.line ? link("文献台帳を見る", "Reports/literature/文献リスト.md", a.line) : ""}</div>
- ${noteButton(a.note)}${slideButton(a.slide)}<button class=action data-action="choose" data-key="${id}">この文献を中央に表示</button>
+ ${noteButton(a.note)}${slideButton(a.slide)}
  <h3>引用マップの関連主張　${cs.length} 件</h3>${cs.map(claimResult).join("") || "<p>この ID の引用先は未登録です。</p>"}<h3>この ID がある未完了の作業</h3>${
    Object.keys(T)
      .filter((i) => (T[i].body.match(/\b[A-Z]-\d+\b/g) || []).includes(id))
@@ -409,8 +375,8 @@ function paper(id) {
 function sources() {
   show(
     "使い方と出典",
-    `<p>文献を選ぶと、中央の下段に全章の関連主張を表示します。主張を選ぶと引用候補と確認状況を読めます。目的の承認と、各主張の検証は別に扱います。</p>
- <h3>収録範囲</h3><p>目的は正本の記述、作業とログはテーマ別 STATUS の抜粋です。関連文献は対応章の引用マップに、テーマの読書タスクで指定された文献を加えています。最初の3件は読書課題を優先し、残りは設定と引用マップからの抜粋です。関連は引用の確定を意味しません。</p>
+    `<p>文献を選ぶと、書誌と全章の関連主張を表示します。主張を選ぶと引用候補と確認状況を読めます。目的の承認と、各主張の検証は別に扱います。</p>
+ <h3>収録範囲</h3><p>目的は正本の記述、作業とログはテーマ別 STATUS の抜粋です。関連文献は対応章の引用マップに、テーマの読書タスクで指定された文献を加えています。「次に読む文献」は、読み終えたものを除いた最初の3件で、読書タスク、設定、引用マップの順に選びます。「論文の成立まで」は outline.md の表の状態をそのまま数えたものです。関連は引用の確定を意味しません。</p>
  <h3>自動更新</h3><p>この画面を開いたとき、表示に戻ったとき、表示中の5分ごとに GitHub の main を確認します。詳細を読んでいる間の変更は、詳細を閉じると反映されます。未送信の変更や他のブランチは含みません。</p>
 <h3>表示中の資料</h3><p>GitHub main · ${revision.slice(0, 7)}　リンク先は表示中の版に固定しています。</p>
  ${filesFor(cfg).map((p) => "<p>" + link(p, p) + "</p>").join("")}
@@ -558,7 +524,7 @@ function evidence() {
       D[k].ev
         .map(
           ([q, e, s]) =>
-            `<div class=record>${pill(esc(s), s == "まだ" ? "amber" : "blue")}　<b>${esc(q)}</b><p>${esc(e)}</p></div>`,
+            `<div class=record>${evPill(s)}　<b>${esc(q)}</b><p>${esc(e)}</p></div>`,
         )
         .join("") +
       '<div class=hr><button class=link data-action="claims">章の引用候補を見る →</button></div>',
@@ -954,7 +920,6 @@ const actions = {
   back: goBack,
   close: () => pop.close(),
   select,
-  choose,
   paper,
   taskDetail: (id) => taskDetail(Number(id)),
   claim: (id) => claim(Number(id)),
@@ -1001,8 +966,7 @@ function applyPending() {
   document
     .querySelectorAll("header button")
     .forEach((b) => (b.disabled = false));
-  if (R[selected]) render();
-  else select(k);
+  render();
 }
 function report(message = "") {
   if (failed)
