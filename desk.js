@@ -1,0 +1,808 @@
+// 研究の現在地。このファイルは公開の場所に置くので、研究の内容・リポジトリ名・鍵を書かない。
+// テーマの名前などは、非公開リポジトリの management/research_desk/config.json から読む。
+const $ = (s) => document.getElementById(s),
+  pop = $("pop"),
+  res = $("res");
+const esc = (s) =>
+  String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const pill = (s, cls = "") => '<span class="pill ' + cls + '">' + s + "</span>",
+  tag = (s) => "<span class=tag>" + s + "</span>",
+  chip = (id) =>
+    `<button class=mini data-action="paper" data-key="${id}">${id}</button>`;
+function head(h, b = "", f = "") {
+  return `<div class=head><h2>${h}</h2>${b ? `<button data-action="${f}">${b} →</button>` : ""}</div>`;
+}
+const grp = (x) => "P-" + x;
+let D, T, R, C, W, cfg, revision;
+const CONFIG = "management/research_desk/config.json";
+const COMMON = [
+  "research/objectives.md",
+  "management/tasks.md",
+  "writing/citation_map.md",
+  "Reports/literature/文献リスト.md",
+];
+const statusPath = (v) => "themes/" + v.dir + "/STATUS.md",
+  outlinePath = (x) => "writing/papers/P-" + x + "/outline.md";
+const filesFor = (config) => [
+  ...COMMON,
+  ...Object.entries(config.themes).flatMap(([x, v]) => [
+    statusPath(v),
+    outlinePath(x),
+  ]),
+];
+// 書式の乱れは、その場所だけに印を付けて残りを表示する。
+function parse(filesText, config) {
+  const [goals, tasks, cites, refs] = COMMON.map((path) => filesText[path] || "");
+  const warnings = [];
+  const d = {},
+    t = {},
+    r = {},
+    c = [];
+  const ids = (s) => [...new Set(s.match(/\b[A-Z]-\d+\b/g) || [])];
+  const table = (s) =>
+    s
+      .trim()
+      .slice(1, -1)
+      .split("|")
+      .map((x) =>
+        x.trim().replaceAll("**", "").replaceAll(String.fromCharCode(96), ""),
+      );
+  const need = (v, name, fallback, list = warnings) => {
+    if (v?.length) return v;
+    list.push(name + "を読み取れません");
+    return fallback;
+  };
+  for (const m of refs.matchAll(
+    /^### ([A-Z]-\d+)\. (.+)\n([\s\S]*?)(?=^##|(?![\s\S]))/gm,
+  )) {
+    const [, id, h, b] = m;
+    if (r[id]) {
+      warnings.push("文献リストに " + id + " が2つあります(先のものを表示)");
+      continue;
+    }
+    const parts = h.split(" — ");
+    const clean = (s) => s.replace(/★+.*/, "").trim();
+    r[id] = {
+      id,
+      name: clean(parts[0]),
+      desc: clean(parts.at(-1)),
+      title: b.match(/^- [*]{2}タイトル.*?[*]{2}[:：] *(.*)/m)?.[1] || "",
+      state: b.match(/^- [*]{2}状態[*]{2}[:：] *(.*)/m)?.[1] || "状態未記入",
+      line: refs.slice(0, m.index).split("\n").length,
+    };
+  }
+  need(Object.keys(r), "文献リスト");
+  let chapter = "";
+  for (const [index, line] of cites.split("\n").entries()) {
+    if (line.startsWith("## "))
+      chapter = line.match(/^## 第(\d+)章/)?.[1] || "";
+    if (!line.startsWith("|") || !line.trimEnd().endsWith("|")) continue;
+    let [q, refs, st, note] = table(line);
+    if (q === "主張" || /^[-:]/.test(q)) continue;
+    if (!chapter && note === undefined && /^[0-9、]+$/.test(refs)) {
+      const prev = c.find((v) => v.q === q && !v.ids.length);
+      if (prev) {
+        prev.ch = refs;
+        prev.note += "　" + st;
+        continue;
+      }
+      c.push({
+        q,
+        ch: refs,
+        st: "要探索",
+        refs: "候補未登録",
+        note: st,
+        line: index + 1,
+        ids: [],
+      });
+    } else if (chapter && note !== undefined) {
+      const keys = ids(refs);
+      for (const id of keys)
+        if (!r[id])
+          r[id] = {
+            id,
+            name: id,
+            desc: "文献台帳に未登録",
+            title: "",
+            state: "要確認",
+          };
+      c.push({ q, ch: chapter, st, refs, note, line: index + 1, ids: keys });
+    }
+  }
+  need(c, "引用マップ");
+  for (const [index, line] of tasks.split("\n").entries()) {
+    const m = line.match(/^- \[ \] T-(\d+) \[(.)\] (.+)/);
+    if (!m) continue;
+    const [, num, pr, body] = m;
+    const title = body.split(/ — |。|\(期限/)[0];
+    t[+num] = {
+      id: "T-" + num,
+      pr,
+      body,
+      title: title.length > 35 ? title.slice(0, 34) + "…" : title,
+      line: index + 1,
+      due: body.match(/期限: *(\d{4}-\d\d-\d\d)/)?.[1] || "",
+    };
+  }
+  if (!Object.keys(t).length && !/^- \[[xX]\] T-\d+/m.test(tasks))
+    warnings.push("タスクを読み取れません");
+  for (const [x, v] of Object.entries(config.themes)) {
+    const { chapter: ch, name, picks = [] } = v,
+      errors = [];
+    const path = statusPath(v),
+      b = filesText[path] || "",
+      out = filesText[outlinePath(x)] || "";
+    const obj = (
+      goals.split(new RegExp("^## P-" + x + "\\s*$", "m"))[1] || ""
+    ).split(/^## /m)[0];
+    // 値が空のときに次の行を読まないよう、改行をまたがない。
+    const purpose = need(
+      obj.match(/^- [*]{2}目的[*]{2}:[ \t]*(.+)/m)?.[1]?.trim(),
+      "目的(objectives.md)",
+      "(読み取れません)",
+      errors,
+    );
+    const status =
+      obj.match(/^- [*]{2}状態[*]{2}: *(.+)/m)?.[1] || "状態未確認";
+    const role = obj.match(/^- [*]{2}博論での役割[*]{2}.*?: *(.+)/m)?.[1] || "";
+    const section = (h) =>
+      (b.split(new RegExp("^#{2,3} " + h + ".*$", "m"))[1] || "")
+        .split(/^##/m)[0]
+        .trim()
+        .split("\n")
+        .filter((a) => a.trim())
+        .map((a) => a.replace(/^(?:\d+\.|-) /, ""));
+    const todo = section("短期"),
+      mid = section("中期"),
+      long = section("長期"),
+      judge = section("次の判断"),
+      now = section("現状");
+    const plan = [...todo, ...mid, ...long, ...judge].join("\n");
+    const keys = [
+      ...new Set(
+        [...plan.matchAll(/T-(\d+)/g)]
+          .map((m) => +m[1])
+          .filter((i) => t[i])
+          .concat(
+            Object.keys(t)
+              .filter((i) =>
+                t[i].body.match(new RegExp("P-" + x + "(?![A-Z0-9])")),
+              )
+              .map(Number),
+          ),
+      ),
+    ];
+    const reading = keys
+      .filter((i) => /文献|読書|読む/.test(t[i].body))
+      .flatMap((i) => ids(t[i].body).filter((id) => r[id]));
+    const chapterIDs = c
+      .filter((v) => v.ch.split("、").includes(ch))
+      .flatMap((v) => v.ids);
+    const candidates = [
+      ...new Set([
+        ...reading,
+        ...picks.filter((id) => chapterIDs.includes(id)),
+        ...chapterIDs,
+      ]),
+    ];
+    const ev = out
+      .split("\n")
+      .filter((l) => l.startsWith("|"))
+      .map(table)
+      .filter(
+        (row) =>
+          row.length === 3 && row[0] !== "示すこと" && !/^[-:]/.test(row[0]),
+      );
+    const stage = need(
+      b.match(/^stage: "?([^"\n]+)/m)?.[1],
+      "段階(STATUS.md)",
+      "段階不明",
+      errors,
+    );
+    need(now, "現状(STATUS.md)", [], errors);
+    need(todo, "次にやること(STATUS.md)", [], errors);
+    d[x] = {
+      name,
+      ch,
+      stage,
+      path,
+      purpose,
+      status,
+      role,
+      now,
+      todo,
+      mid,
+      long,
+      judge,
+      log: section("これまでの過程"),
+      block: section("いちばんの障害")[0] || "記録なし",
+      tasks: keys,
+      ev: need(ev, "成立条件(outline.md)", [["(読み取れません)", "", "不明"]], errors),
+      errors,
+      point: v.point || "",
+      candidates,
+      reading,
+    };
+  }
+  return [d, t, r, c, warnings];
+}
+let k = "",
+  selected = "",
+  historyStack = [],
+  view;
+const claimSet = (x) => C.filter((v) => v.ch.split("、").includes(D[x].ch));
+const papers = (x) => D[x].candidates;
+const matches = (id) => C.filter((v) => v.ids.includes(id));
+const shortState = (a) =>
+  a.state.match(/^(読書中|未読|読了|Zotero済|部分参照)/)?.[0] || "要確認";
+const statePill = (a) =>
+  pill(
+    shortState(a),
+    shortState(a) == "未読"
+      ? "amber"
+      : shortState(a) == "読書中"
+        ? "blue"
+        : "gray",
+  );
+const link = (label, p, n) =>
+  '<a target="_blank" rel="noopener" href="https://github.com/' +
+  esc(store("repo")) +
+  "/blob/" +
+  revision +
+  "/" +
+  encodeURI(p) +
+  (n ? "#L" + n : "") +
+  '">' +
+  esc(label) +
+  " ↗</a>";
+const importance = (a) =>
+  a.status.startsWith("承認") ? "目的承認済" : "目的案・確認待ち";
+function taskRow(i) {
+  const a = T[i];
+  return a
+    ? `<button class=task data-action="taskDetail" data-key="${Number(i)}"><span class=mono>${a.id}</span><span class=fill>${esc(a.title)}</span>${a.due ? pill(a.due.slice(5).replace("-", "/"), "amber") : ""}</button>`
+    : "";
+}
+function reason(id) {
+  const a = R[id],
+    list = matches(id),
+    v = list.find((o) => o.ch === D[k].ch) || list[0];
+  return v ? "第" + v.ch + "章　" + v.q : "引用先未登録　" + a.desc;
+}
+function book(id) {
+  const a = R[id];
+  return `<button class="book ${selected == id ? "picked" : ""}" data-action="choose" data-key="${id}">${tag(id)}<span class=fill><span class="row bet"><strong>${esc(a.name)}</strong>${statePill(a)}</span><span class="why cut">${esc(reason(id))}</span></span><span>›</span></button>`;
+}
+function choose(id) {
+  selected = id;
+  if (pop.open) pop.close();
+  historyStack = [];
+  $("reading").innerHTML = reading();
+  if (
+    $("reverse").getBoundingClientRect().bottom > innerHeight ||
+    $("reverse").getBoundingClientRect().top < 0
+  )
+    $("reverse").scrollIntoView({ block: "nearest" });
+}
+function reading() {
+  const a = D[k],
+    ids = a.candidates.slice(0, 3),
+    list = selected ? matches(selected) : [],
+    b = R[selected];
+  const tasks = Object.keys(T).filter((i) =>
+    (T[i].body.match(/\b[A-Z]-\d+\b/g) || []).includes(selected),
+  );
+  const extras = a.candidates
+    .filter((i) => !ids.includes(i))
+    .sort((l, r) => matches(r).length - matches(l).length)
+    .slice(0, 4);
+  const point =
+    (a.point && a.ev.find((row) => row[0].includes(a.point))) || a.ev[0];  return `<div class=panel>${head("読む候補と関連主張", "関連 " + a.candidates.length + " 件", "related")}
+ <div class=focus><div class="row bet"><span class=k>論文で示すこと・案</span><button class=link data-action="evidence">成立条件 →</button></div><h3>${esc(point[0])}</h3><div class=compact>必要な根拠　${esc(point[1])}</div></div>
+ ${ids.map(book).join("") || "<div class=note>この章には文献 ID の登録がありません。</div>"}
+ <div class="note row wrap"><span>${a.reading.length ? "読書タスクを優先" : "章から抜粋"}　</span>${extras.map((id) => `<button class=mini data-action="choose" data-key="${id}">${id}</button>`).join("")}<button class=link data-action="claims">第${a.ch}章の主張 ${claimSet(k).length} 件 →</button></div></div>
+ <div class="panel reverse" id=reverse>${
+   b
+     ? `<div class="row bet pad"><span class=k>文献 → 主張　/　全章</span><button class=link data-action="paper" data-key="${selected}">書誌・確認状況 →</button></div>
+ <div class="row inset">${tag(selected)}<b class=fill>${esc(b.name)}</b>${statePill(b)}</div><div class="inset compact muted">${esc(b.desc)}</div>
+ ${list.map((v) => `<button class="task related" data-action="claim" data-key="${v.line}"><span class=mono>第${v.ch}章</span><span class=fill>${esc(v.q)}<small>${esc(v.note || v.st)}</small></span>›</button>`).join("") || "<div class=note>引用先は未登録です。読む候補として扱ってください。</div>"}
+ ${tasks.length ? '<div class="note row wrap">文献 ID がある作業　' + tasks.map((i) => `<button class=mini data-action="taskDetail" data-key="${i}">${T[i].id}</button>`).join("") + "</div>" : ""}`
+     : "<div class=pad>文献を選ぶと全章の関連主張を表示します。</div>"
+ }</div>`;
+}
+function select(x) {
+  k = x;
+  const a = D[k];
+  selected =
+    a.candidates.find(
+      (id) =>
+        matches(id).length &&
+        a.reading.includes(id) &&
+        matches(id).some((v) => v.ch === a.ch),
+    ) ||
+    a.candidates[0] ||
+    "";
+  render();
+}
+function render() {
+  $("tcount").textContent = "タスク " + Object.keys(T).length;
+
+  const a = D[k],
+    pin = cfg.pinnedTask;
+  const plain = (s) => esc(s.replace(/\(\[\[.*?\]\]\)/g, ""));
+  const logs = a.log
+    .slice(-2)
+    .reverse()
+    .map(
+      (l) =>
+        `<div class=log><span class=mono>${esc(l.split(":")[0].slice(5, 10).replace("-", "/"))}</span><div>${plain(l.replace(/^.*?: /, ""))}</div></div>`,
+    )
+    .join("");
+  const bad = [...W, ...a.errors.map((s) => "P-" + k + " の" + s)];
+  $("app").innerHTML = `${bad.length ? `<div class="panel problem" role=alert><b>書式を読み取れない所があります。下の表示は一部が欠けています。</b>${bad.map((s) => "<div>" + esc(s) + "</div>").join("")}</div>` : ""}<div class=grid>
+ <aside>${head("研究テーマ")}${Object.entries(D)
+   .map(
+     ([x, v]) =>
+       `<button aria-pressed="${k == x}" class="theme ${x == k ? "active" : ""}" data-action="select" data-key="${x}"><span class="row bet">${tag("P-" + x)}<span class=mono>第${v.ch}章</span></span><b>${esc(v.name)}</b><small>${esc(v.stage)}</small><small class=cut>${v.errors.length ? "⚠ 読み取れない所があります" : esc(v.block)}</small></button>`,
+   )
+   .join("")}
+ <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
+ <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}</div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
+ <div class=stack id=reading>${reading()}</div>
+ <div class=stack>
+ <div class=panel>${head("次の作業", "計画を開く", "status")}${a.todo
+   .slice(0, 4)
+   .map((s) => {
+     const taskIDs = [...s.matchAll(/T-(\d+)/g)]
+       .map((m) => +m[1])
+       .filter((i) => T[i]);
+     return `<div class="plan record">${plain(s.replace(/\(T-\d+[^)]*\)/g, ""))}${taskIDs.length ? "<div class=chips>" + taskIDs.map((i) => `<button class=mini data-action="taskDetail" data-key="${i}">${T[i].id}${T[i].due ? "　" + T[i].due.slice(5).replace("-", "/") : ""}</button>`).join("") + "</div>" : ""}</div>`;
+   })
+   .join("")}</div>
+ <div class=panel>${head("次の判断", "成立条件", "evidence")}<div class=focus>${plain(a.judge[0] || "未記録")}</div></div>
+ <div class=panel>${head("研究ログ", "経緯を開く", "logs")}${logs}</div>
+ </div></div><footer><span>引用マップは確認前の案を含みます。引用時は原文と照合してください。</span><span>文献台帳 ${Object.values(R).filter((a) => a.line).length} 件　·　未完了タスク ${Object.keys(T).length} 件</span></footer>`;
+}
+function paper(id) {
+  const a = R[id],
+    cs = matches(id);
+  show(
+    id + "　書誌と関連主張",
+    `<h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p><p class=muted>${esc(a.title)}</p><div class=focus><b>台帳の状態</b><p>${esc(a.state)}</p>${a.line ? link("文献台帳を見る", "Reports/literature/文献リスト.md", a.line) : ""}</div>
+ <button class=action data-action="choose" data-key="${id}">この文献を中央に表示</button>
+ <h3>引用マップの関連主張　${cs.length} 件</h3>${cs.map(claimResult).join("") || "<p>この ID の引用先は未登録です。</p>"}<h3>この ID がある未完了の作業</h3>${
+   Object.keys(T)
+     .filter((i) => (T[i].body.match(/\b[A-Z]-\d+\b/g) || []).includes(id))
+     .map(taskRow)
+     .join("") || "なし"
+ }`,
+    () => paper(id),
+  );
+}
+function sources() {
+  show(
+    "使い方と出典",
+    `<p>文献を選ぶと、中央の下段に全章の関連主張を表示します。主張を選ぶと引用候補と確認状況を読めます。目的の承認と、各主張の検証は別に扱います。</p>
+ <h3>収録範囲</h3><p>目的は正本の記述、作業とログはテーマ別 STATUS の抜粋です。関連文献は対応章の引用マップに、テーマの読書タスクで指定された文献を加えています。最初の3件は読書課題を優先し、残りは設定と引用マップからの抜粋です。関連は引用の確定を意味しません。</p>
+ <h3>自動更新</h3><p>この画面を開いたとき、表示に戻ったとき、表示中の5分ごとに GitHub の main を確認します。詳細を読んでいる間の変更は、詳細を閉じると反映されます。未送信の変更や他のブランチは含みません。</p>
+<h3>表示中の資料</h3><p>GitHub main · ${revision.slice(0, 7)}　リンク先は表示中の版に固定しています。</p>
+ ${filesFor(cfg).map((p) => "<p>" + link(p, p) + "</p>").join("")}
+ <h3>この端末の設定</h3><p>GitHub の鍵はこの端末のブラウザーだけに保存しています。端末を手放すときは消し、GitHub でも鍵を無効にしてください。</p><button class=action data-action="forget">この端末から鍵を消す</button>`,
+    sources,
+  );
+}
+function show(title, html, reg) {
+  if (pop.open) historyStack.push([view, pop.scrollTop]);
+  else historyStack = [];
+  view = reg;
+  $("title").textContent = title;
+  $("back").hidden = !historyStack.length;
+  res.innerHTML = html;
+  if (!pop.open) pop.showModal();
+  pop.scrollTop = 0;
+}
+function goBack() {
+  let [cb, y] = historyStack.pop();
+  let tmp = historyStack.slice();
+  cb();
+  historyStack = tmp;
+  $("back").hidden = !tmp.length;
+  pop.scrollTop = y;
+}
+pop.addEventListener("click", (e) => {
+  if (e.clientX < pop.getBoundingClientRect().left) pop.close();
+});
+function taskDetail(i) {
+  const t = T[i];
+  show(
+    t.id + "　" + t.title,
+    `<div class="row">${pill("優先度 " + t.pr)}${pill(t.due || "明示期限なし", "gray")}</div><h3>タスク台帳の記録</h3><div class=chips>${[
+      ...new Set(t.body.match(/[A-Z]-[0-9]+/g) || []),
+    ]
+      .filter((id) => R[id])
+      .map(chip)
+      .join("")}</div>${t.body
+      .split(/→ ?(?=20\d\d)/)
+      .map((s) => "<p>" + esc(s) + "</p>")
+      .join(
+        "",
+      )}<div class=hr>${link("tasks.md", "management/tasks.md", t.line)}</div>`,
+    () => taskDetail(i),
+  );
+}
+function allTasks() {
+  show(
+    "未完了タスク　" + Object.keys(T).length + " 件",
+    "<small>期限のあるものを先に表示。各項目から台帳の記録を確認できます。</small>" +
+      Object.keys(T)
+        .sort((i, j) => (T[i].due || "z").localeCompare(T[j].due || "z"))
+        .map((i) => taskRow(i))
+        .join(""),
+    allTasks,
+  );
+}
+function statusView(log = false) {
+  let a = D[k],
+    sections = [
+      ["現状", a.now],
+      ["短期", a.todo],
+      ["中期", a.mid],
+      ["長期", a.long],
+      ["次の判断", a.judge],
+      ["これまでの過程", [...a.log].reverse()],
+    ];
+  if (log) sections.unshift(sections.pop());
+  show(
+    grp(k) + "　" + D[k].name,
+    link("STATUS.md", a.path) +
+      "　" +
+      link("詳細記録", a.path.replace("STATUS", "記録")) +
+      `<div class=focus>${esc(a.purpose)}<p>${esc(a.status)}　${esc(a.role)}</p></div>` +
+      sections
+        .map(
+          ([h, l]) =>
+            "<h3>" +
+            h +
+            "</h3>" +
+            l.map((s) => "<div class=record>" + esc(s) + "</div>").join(""),
+        )
+        .join(""),
+    () => statusView(log),
+  );
+}
+function evidence() {
+  show(
+    grp(k) + "　論文の成立条件",
+    link("outline.md", "writing/papers/P-" + k + "/outline.md") +
+      "<p>文献で確認する背景と、自分で示すべき根拠を区別します。</p>" +
+      D[k].ev
+        .map(
+          ([q, e, s]) =>
+            `<div class=record>${pill(esc(s), s == "まだ" ? "amber" : "blue")}　<b>${esc(q)}</b><p>${esc(e)}</p></div>`,
+        )
+        .join("") +
+      '<div class=hr><button class=link data-action="claims">章の引用候補を見る →</button></div>',
+    evidence,
+  );
+}
+function claim(line) {
+  const a = C.find((v) => v.line == line);
+  show(
+    "第" + a.ch + "章　主張と引用候補",
+    `<div class=focus><div class=k>引用マップの記載 · 研究者の確認前</div><h2>${esc(a.q)}</h2></div><p>${esc(a.refs)}</p><p class=small>◎ 主な根拠候補　○ 補強　△ 対比・反例</p><h3>確認状況</h3><p>${esc(a.st)}</p><p>${esc(a.note || "補足なし")}</p>${a.ids.map(refResult).join("")}<p>${link("引用マップ", "writing/citation_map.md", line)}</p>`,
+    () => claim(line),
+  );
+}
+function claimResult(a) {
+  return `<button class=result data-action="claim" data-key="${a.line}">${tag("第" + a.ch + "章")}　${esc(a.ids.join(" · ") || "候補未登録")}<b>${esc(a.q)}</b><small>${esc(a.note || a.st)}</small></button>`;
+}
+function refResult(id) {
+  let a = R[id],
+    arr = C.filter((v) => v.ids.includes(id)),
+    n = arr.length;
+  return `<button class=result data-action="paper" data-key="${id}">${tag(id)}　${esc(a.name)}<b>${esc(a.desc)}</b>${n ? "<div class=compact>第" + arr[0].ch + "章　" + esc(arr[0].q) + (n > 1 ? "　ほか " + (n - 1) + " 件" : "") + "</div>" : ""}<small>${n ? "関連主張 " + n + " 件" : "引用先未登録"}　·　${esc(a.state.slice(0, 35))}</small></button>`;
+}
+function library(x = "", f = "books", s = "") {
+  let data = { x, f, s };
+  show(
+    "文献と主張を探す",
+    `<input id=query aria-label="文献・主張の検索" placeholder="ID・著者・論文名・主張で検索" value="${esc(s)}"><div class=tools><select id=scope aria-label="テーマ"><option value="">全章</option>${Object.keys(
+      D,
+    )
+      .map(
+        (z) =>
+          `<option value=${z} ${z == x ? "selected" : ""}>${grp(z)} ＋ 第${D[z].ch}章</option>`,
+      )
+      .join("")}</select><select id=type aria-label="表示">${Object.entries({
+      books: "文献 → 主張",
+      claims: "主張 → 文献",
+      gap: "根拠を探す主張",
+      orphan: "引用先未登録の文献",
+    })
+      .map(
+        ([z, l]) =>
+          `<option value=${z} ${z == f ? "selected" : ""}>${l}</option>`,
+      )
+      .join("")}</select></div><div class="chips searchchips" >${(cfg.examples || [])
+      .filter((id) => R[id])
+      .map(chip)
+      .join(
+        "",
+      )}<small>全章で逆引き</small></div><div class=small id=stats></div><div id=results></div>`,
+    () => library(data.x, data.f, data.s),
+  );
+  function search() {
+    let x = (data.x = $("scope").value),
+      f = (data.f = $("type").value),
+      s = (data.s = $("query").value);
+    const match = (v) =>
+      s
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .every((term) => v.toLowerCase().includes(term));
+    let exact = /^[a-z]-[0-9]+$/i.test(s.trim()) ? s.trim().toUpperCase() : "";
+    let isBook = ["orphan", "books"].includes(f);
+    let l = isBook
+      ? (x ? papers(x) : Object.keys(R)).filter((i) => {
+          let a = C.filter((v) => v.ids.includes(i));
+          return (
+            (f != "orphan" || !a.length) &&
+            (!exact || exact === i) &&
+            match(
+              [
+                i,
+                R[i].title,
+                R[i].name,
+                R[i].desc,
+                R[i].state,
+                ...a.map((v) => v.q),
+              ].join(" "),
+            )
+          );
+        })
+      : (x ? claimSet(x) : C).filter(
+          (v) =>
+            (f != "gap" || !v.ids.length) &&
+            (!exact || v.ids.includes(exact)) &&
+            match(
+              [v.q, v.refs, v.note, ...v.ids.map((i) => R[i].name)].join(" "),
+            ),
+        );
+    $("stats").textContent =
+      l.length +
+      " 件　·　" +
+      (x
+        ? "対応章の引用マップ" + (D[x].reading.length ? " ＋ 読書タスク" : "")
+        : "全章の引用マップと文献台帳（台帳未登録の候補を含む）");
+    $("results").innerHTML =
+      l.map(isBook ? refResult : claimResult).join("") ||
+      "<p>該当なし。条件を変えてください。</p>";
+  }
+  for (let id of ["query", "scope", "type"]) $(id).oninput = search;
+  search();
+}
+
+// All actions are explicit. Markdown is never evaluated as markup or code.
+const actions = {
+  library: () => library(),
+  related: () => library(k),
+  claims: () => library(k, "claims"),
+  gap: () => library("", "gap"),
+  orphan: () => library("", "orphan"),
+  status: () => statusView(),
+  logs: () => statusView(true),
+  evidence,
+  tasks: allTasks,
+  sources,
+  forget,
+  back: goBack,
+  close: () => pop.close(),
+  select,
+  choose,
+  paper,
+  taskDetail: (id) => taskDetail(Number(id)),
+  claim: (id) => claim(Number(id)),
+  sync,
+};
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-action]");
+  if (b && Object.hasOwn(actions, b.dataset.action))
+    actions[b.dataset.action](b.dataset.key);
+});
+
+let syncing = false,
+  pending = null,
+  checked = null,
+  failed = false;
+function indicate(message, warning = false) {
+  $("sync").textContent = message;
+  $("sync").classList.toggle("warning", warning);
+  $("when").textContent = checked
+    ? "最終確認 " +
+      new Date(checked).toLocaleString("ja-JP", {
+        month: "numeric",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+}
+function applyPending() {
+  if (pop.open || !pending) return;
+  const { sha, parsed, config } = pending;
+  [D, T, R, C, W] = parsed;
+  cfg = config;
+  if (!D[k]) k = Object.keys(D)[0];
+  $("topic").textContent = cfg.title ? "　/　" + cfg.title : "";
+  $("goal").textContent = cfg.subtitle || "";
+  revision = sha;
+  pending = null;
+  $("revision").textContent = "main · " + sha.slice(0, 7);
+  document
+    .querySelectorAll("header button")
+    .forEach((b) => (b.disabled = false));
+  if (R[selected]) render();
+  else select(k);
+}
+function report(message = "") {
+  if (failed)
+    indicate(
+      revision
+        ? "前に読んだ版を表示中 · " + message
+        : message || "取得できません",
+      true,
+    );
+  else
+    indicate(pending ? "詳細を閉じると最新版を表示" : "自動更新中 · 5分ごと");
+}
+pop.addEventListener("close", () => {
+  applyPending();
+  report();
+});
+// 鍵とリポジトリ名は、この端末のブラウザーだけに置く。送り先は api.github.com だけ(index.html の CSP でも制限)。
+function store(name, value) {
+  try {
+    if (value === undefined) return localStorage.getItem("desk-" + name) || "";
+    if (value === null) localStorage.removeItem("desk-" + name);
+    else localStorage.setItem("desk-" + name, value);
+  } catch {
+    return "";
+  }
+}
+class HttpError extends Error {
+  constructor(status) {
+    super("GitHub " + status);
+    this.status = status;
+  }
+}
+async function github(repo, token, path, accept) {
+  const r = await fetch("https://api.github.com/repos/" + repo + "/" + path, {
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(45000),
+    headers: { Authorization: "Bearer " + token, Accept: accept },
+  });
+  if (!r.ok) throw new HttpError(r.status);
+  return r.text();
+}
+async function load(repo, token) {
+  const sha = (
+    await github(repo, token, "commits/main", "application/vnd.github.sha")
+  ).trim();
+  if (!/^[a-f0-9]{40}$/.test(sha)) throw Error("Invalid version");
+  if (sha === revision) return null;
+  // すべて同じ版から読む。
+  const file = async (path) =>
+    (
+      await github(
+        repo,
+        token,
+        "contents/" + encodeURI(path) + "?ref=" + sha,
+        "application/vnd.github.raw+json",
+      )
+    )
+      .replace(/^\uFEFF/, "")
+      .replaceAll("\r\n", "\n");
+  const config = JSON.parse(await file(CONFIG)),
+    text = {},
+    missing = [];
+  await Promise.all(
+    filesFor(config).map(async (path) => {
+      try {
+        text[path] = await file(path);
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        missing.push(path + " がありません");
+      }
+    }),
+  );
+  const parsed = parse(text, config);
+  parsed[4].unshift(...missing);
+  return { sha, parsed, config };
+}
+function setup(message = "") {
+  if (!$("setup")) {
+    $("app").innerHTML = `<form class="panel setup" id=setup autocomplete=off><h2>この端末で使えるようにする</h2>
+ <p>GitHub の読み取り専用の鍵を1回だけ入力します。鍵はこの端末のブラウザーだけに保存し、GitHub 以外には送りません。</p>
+ <label>リポジトリ(所有者/名前)<input id=repo required pattern="[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+" autocapitalize=none spellcheck=false value="${esc(store("repo"))}"></label>
+ <label>鍵(github_pat_ で始まる文字列)<input id=token type=password required autocomplete=off></label>
+ <p class=warning id=setupmsg role=alert></p><button class=action>確かめて開く</button></form>`;
+    $("setup").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const repo = $("repo").value.trim(),
+        token = $("token").value.trim();
+      // 権限が広すぎる旧式の鍵は受け付けない。
+      if (!token.startsWith("github_pat_"))
+        return setup("「Fine-grained」の鍵(github_pat_ で始まるもの)を使ってください。");
+      setup("確認中です");
+      try {
+        await github(repo, token, "contents/" + CONFIG, "application/vnd.github.raw+json");
+      } catch (err) {
+        return setup(explain(err));
+      }
+      store("repo", repo);
+      store("token", token);
+      if (store("token") !== token)
+        return setup("このブラウザーでは保存できません。シークレットモードを解除してください。");
+      $("app").innerHTML = "";
+      sync();
+    });
+  }
+  $("setupmsg").textContent = message;
+}
+function explain(e) {
+  if (e.status === 401) return "鍵が正しくないか、期限が切れています。";
+  if (e.status === 403) return "GitHub に断られました。鍵の権限を確かめるか、しばらく待ってください。";
+  if (e.status === 404)
+    return "見つかりません。リポジトリ名と、鍵の対象・権限(Contents: Read-only)を確かめてください。";
+  return "GitHub に接続できません。通信を確かめてください。";
+}
+function forget() {
+  store("token", null);
+  location.reload();
+}
+async function sync() {
+  if (syncing) return;
+  const repo = store("repo"),
+    token = store("token");
+  if (!repo || !token) {
+    indicate("鍵が未設定です");
+    return setup();
+  }
+  syncing = true;
+  $("sync-btn").disabled = true;
+  indicate("更新を確認中");
+  let message = "";
+  try {
+    pending = (await load(repo, token)) || pending;
+    applyPending();
+    checked = Date.now();
+    failed = false;
+  } catch (e) {
+    failed = true;
+    message = e instanceof SyntaxError ? "設定(config.json)を読み取れません。" : explain(e);
+    if (e.status === 401) {
+      // 期限切れの鍵を残さない。表示中の内容はそのままにする。
+      store("token", null);
+      if (!revision) setup(message);
+    } else if (!revision) $("app").textContent = message;
+  } finally {
+    syncing = false;
+    $("sync-btn").disabled = false;
+    report(message);
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) sync();
+});
+setInterval(() => {
+  if (!document.hidden) sync();
+}, 300000);
+// ほかのサイトの枠の中では動かさない。
+if (top === self) sync();
+else $("app").textContent = "この画面は単独で開いてください。";

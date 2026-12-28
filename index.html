@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>研究の現在地</title>
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"
+  />
+  <link rel="stylesheet" href="style.css" />
+  <script src="desk.js" defer></script>
+  <body>
+    <header>
+      <svg
+        class="logo"
+        viewBox="0 0 40 40"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+      >
+        <ellipse cx="20" cy="20" rx="18" ry="8" transform="rotate(-45 20 20)" />
+        <ellipse cx="20" cy="20" rx="18" ry="8" transform="rotate(45 20 20)" />
+        <circle cx="20" cy="20" r="3" fill="currentColor" /></svg
+      ><b>研究の現在地<span class="wide" id="topic"></span></b
+      ><span class="bar"></span
+      ><small id="goal"></small>
+      <div class="fill"></div>
+      <button disabled data-action="library">
+        文献・主張<span class="wide">を検索</span></button
+      ><button disabled id="tcount" data-action="tasks">タスク</button
+      ><button disabled data-action="sources">使い方・出典</button>
+    </header>
+    <main>
+      <nav>
+        <div class="row wrap">
+          <b>博士研究</b><span class="muted">/ テーマ別</span
+          ><span class="mono" id="revision"></span>
+        </div>
+        <div id="sync-tools">
+          <span id="sync" role="status">GitHub に接続中</span
+          ><span id="when"></span
+          ><button class="action" data-action="sync" id="sync-btn">
+            再確認
+          </button>
+        </div>
+      </nav>
+      <section id="app"></section>
+    </main>
+    <dialog id="pop">
+      <div class="row dialoghead">
+        <button id="back" data-action="back">← 戻る</button>
+        <h2 class="fill" id="title"></h2>
+        <button class="action" data-action="close">閉じる ×</button>
+      </div>
+      <div class="res" id="res"></div>
+    </dialog>
+  </body>
+</html>
