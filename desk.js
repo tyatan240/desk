@@ -351,11 +351,11 @@ function select(x) {
   const top = $("app").getBoundingClientRect().top + scrollY;
   if (scrollY > top) scrollTo(0, top);
 }
-// 地図の場所は非公開の config.json から読む。claude.ai 以外の場所は開かない。
+// 関連研究の歴史があるテーマは、そのテーマの地図を開く。地図の場所は非公開の config.json から読む。claude.ai 以外の場所は開かない。
 function mapLink() {
   const { label, url } = cfg.map || {};
   return label && /^https:\/\/claude\.ai\/artifact\/[\w-]+$/.test(url)
-    ? `<a class="link readlink maplink" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(label)} ↗</a>`
+    ? `<a class="link readlink maplink" target="_blank" rel="noopener noreferrer" href="${esc(url)}${F.has(historyPath(k)) ? "#t-" + k : ""}">${F.has(historyPath(k)) ? "P-" + k + " の" : ""}${esc(label)} ↗</a>`
     : "";
 }
 function render() {
