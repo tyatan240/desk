@@ -220,6 +220,12 @@ function parse(filesText, config, paths = []) {
         ...chapterIDs,
       ]),
     ];
+    // 関連する文献のうち、精読メモがあるもの。1つのメモに複数の文献があれば1件と数える。
+    const read = [
+      ...new Set(
+        [...candidates, ...picks].map((id) => r[id]?.note).filter(Boolean),
+      ),
+    ];
     const ev = out
       .split("\n")
       .filter((l) => l.startsWith("|"))
@@ -227,7 +233,8 @@ function parse(filesText, config, paths = []) {
       .filter(
         (row) =>
           row.length === 3 && row[0] !== "示すこと" && !/^[-:]/.test(row[0]),
-      );
+      )
+      .map((row) => row.map(unlink));
     const stage = need(
       b.match(/^stage: "?([^"\n]+)/m)?.[1],
       "段階(STATUS.md)",
@@ -251,12 +258,13 @@ function parse(filesText, config, paths = []) {
       long,
       judge,
       log: section("これまでの過程"),
-      block: section("いちばんの障害")[0] || "記録なし",
+      block: unlink(section("いちばんの障害")[0] || "記録なし"),
       tasks: keys,
       ev: need(ev, "成立条件(outline.md)", [["(読み取れません)", "", "不明"]], errors),
       errors,
       candidates,
       reading,
+      read,
     };
   }
   const chapters = [
@@ -300,6 +308,8 @@ const link = (label, p, n) =>
   '">' +
   esc(label) +
   " ↗</a>";
+// 1行の抜粋では、Markdown のリンクは文字だけを出す。
+const unlink = (s) => s.replace(/\[([^\[\]]+)\]\([^()\s]+\)/g, "$1");
 const importance = (a) =>
   a.status.startsWith("承認") ? "目的承認済" : "目的案・確認待ち";
 function taskRow(i) {
@@ -345,7 +355,7 @@ function render() {
 
   const a = D[k],
     pin = cfg.pinnedTask;
-  const plain = (s) => esc(s.replace(/\(\[\[.*?\]\]\)/g, ""));
+  const plain = (s) => esc(unlink(s.replace(/\(\[\[.*?\]\]\)/g, "")));
   const logs = a.log
     .slice(-2)
     .reverse()
@@ -363,7 +373,7 @@ function render() {
    )
    .join("")}
  <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="drafts">原稿　論文・博論 →</button><button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
- <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div></div>
+ <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div><button class="link readlink" data-action="notes" data-key="${k}">P-${k} に関連する精読済みの論文　${a.read.length} 件 →</button></div>
  <div class=stack>${progress(a)}${nextBooks(a)}</div>
  <div class=stack>
  <div class="panel nextwork">${head("次の作業", "計画を開く", "status")}${a.todo
@@ -613,7 +623,7 @@ function statusView(log = false) {
             "<h3>" +
             h +
             "</h3>" +
-            l.map((s) => "<div class=record>" + esc(s) + "</div>").join(""),
+            l.map((s) => "<div class=record>" + esc(unlink(s)) + "</div>").join(""),
         )
         .join(""),
     () => statusView(log),
@@ -748,21 +758,40 @@ const slideButton = (name) =>
 const slideOf = (name) =>
   noteBooks(name)[0]?.slide || S.find((s) => name.startsWith(s)) || "";
 const noteLabel = (name) => name.replace(/^(\d{4})_/, "$1　").replaceAll("_", " ");
-function notes() {
+// x: テーマ。なければ全部。
+function notes(x = "") {
+  const data = { x: D[x] ? x : "" };
   show(
-    "精読メモ　" + N.length + " 件・スライド　" + S.length + " 件",
-    S.filter((s) => !N.some((n) => slideOf(n) === s))
-      .map((s) => `<div class=notrow><span class=fill>${esc(noteLabel(s))}</span>${slideButton(s)}</div>`)
-      .join("") + [...N]
-      .sort((a, b) => b.localeCompare(a))
-      .map((name) => {
-        const list = noteBooks(name),
-          a = list[0];
-        return `<div class=notrow><button class=result data-action="note" data-key="${esc(name)}">${list.map((v) => tag(v.id)).join(" ") || pill("文献リスト未登録", "amber")}　${esc(a ? a.name : noteLabel(name))} ${a ? statePill(a) : ""}${a ? "<b>" + esc(a.desc) + "</b>" : ""}</button>${slideButton(slideOf(name))}</div>`;
-      })
-      .join("") || "<p>精読メモはまだありません。</p>",
-    notes,
+    "精読メモ・スライド",
+    `<div class=tools><select id=notescope aria-label="テーマ"><option value="">すべてのテーマ　${N.length} 件</option>${Object.keys(D)
+      .map(
+        (z) =>
+          `<option value="${z}" ${z === data.x ? "selected" : ""}>${grp(z)}　${esc(D[z].short)}　${D[z].read.length} 件</option>`,
+      )
+      .join("")}</select></div><p class=small id=notehint></p><div id=notelist></div>`,
+    () => notes(data.x),
   );
+  const draw = () => {
+    const x = (data.x = $("notescope").value),
+      list = x ? D[x].read : N;
+    $("notehint").textContent = x
+      ? "第" + D[x].ch + "章の引用マップ・読書タスク・代表の文献のうち、精読メモがあるもの。「読書中」は、メモはあるが読了の記録がないもの。"
+      : "精読メモ " + N.length + " 件・スライド " + S.length + " 件";
+    $("notelist").innerHTML =
+      (x ? [] : S.filter((s) => !N.some((n) => slideOf(n) === s)))
+        .map((s) => `<div class=notrow><span class=fill>${esc(noteLabel(s))}</span>${slideButton(s)}</div>`)
+        .join("") +
+      ([...list]
+        .sort((a, b) => b.localeCompare(a))
+        .map((name) => {
+          const list = noteBooks(name),
+            a = list[0];
+          return `<div class=notrow><button class=result data-action="note" data-key="${esc(name)}">${list.map((v) => tag(v.id)).join(" ") || pill("文献リスト未登録", "amber")}　${esc(a ? a.name : noteLabel(name))} ${a ? statePill(a) : ""}${a ? "<b>" + esc(a.desc) + "</b>" : ""}</button>${slideButton(slideOf(name))}</div>`;
+        })
+        .join("") || "<p>精読メモはまだありません。</p>");
+  };
+  $("notescope").oninput = draw;
+  draw();
 }
 function note(name) {
   if (!N.includes(name)) return;

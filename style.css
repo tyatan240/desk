@@ -1332,6 +1332,20 @@ dialog.wide-slide[open] {
     scroll-margin-top: 66px;
   }
 }
+.readlink {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+@media (max-width: 700px) {
+  .readlink {
+    margin: 0;
+    padding: 11px 14px;
+  }
+}
 /* 論文の成立まで・次に読む文献 */
 .meter {
   display: flex;
