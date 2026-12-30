@@ -363,7 +363,7 @@ function render() {
 
   const a = D[k],
     pin = cfg.pinnedTask;
-  const plain = (s) => esc(unlink(s.replace(/\(\[\[.*?\]\]\)/g, "")));
+  const plain = (s) => esc(unlink(s.replace(/\(\[\[.*?\]\]\)/g, "").replaceAll("**", "")));
   const logs = a.log
     .slice(-2)
     .reverse()
