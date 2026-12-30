@@ -33,6 +33,7 @@ const NOTES = "Reports/literature/",
 const statusPath = (v) => "themes/" + v.dir + "/STATUS.md",
   outlinePath = (x) => "writing/papers/P-" + x + "/outline.md",
   manuscriptPath = (x) => "writing/papers/P-" + x + "/manuscript.md",
+  historyPath = (x) => "writing/papers/P-" + x + "/history.md",
   THESIS = "writing/dissertation/",
   PLAN = "博論構成案.md";
 const filesFor = (config) => [
@@ -373,7 +374,7 @@ function render() {
    )
    .join("")}
  <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="drafts">原稿　論文・博論 →</button><button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
- <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div><button class="link readlink" data-action="notes" data-key="${k}">P-${k} に関連する精読済みの論文　${a.read.length} 件 →</button></div>
+ <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div><button class="link readlink" data-action="notes" data-key="${k}">P-${k} に関連する精読済みの論文　${a.read.length} 件 →</button>${F.has(historyPath(k)) ? `<button class="link readlink histlink" data-action="doc" data-key="${historyPath(k)}">P-${k} の関連研究の歴史 →</button>` : ""}</div>
  <div class=stack>${progress(a)}${nextBooks(a)}</div>
  <div class=stack>
  <div class="panel nextwork">${head("次の作業", "計画を開く", "status")}${a.todo
@@ -820,6 +821,7 @@ function docTitle(path) {
   for (const [x, v] of Object.entries(D)) {
     if (path === manuscriptPath(x)) return grp(x) + "　原稿案　" + v.short;
     if (path === outlinePath(x)) return grp(x) + "　成立条件と図の計画";
+    if (path === historyPath(x)) return grp(x) + "　関連研究の歴史";
   }
   return (
     H.find((c) => c.path === path)?.title ||
