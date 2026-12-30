@@ -351,6 +351,13 @@ function select(x) {
   const top = $("app").getBoundingClientRect().top + scrollY;
   if (scrollY > top) scrollTo(0, top);
 }
+// 地図の場所は非公開の config.json から読む。claude.ai 以外の場所は開かない。
+function mapLink() {
+  const { label, url } = cfg.map || {};
+  return label && /^https:\/\/claude\.ai\/artifact\/[\w-]+$/.test(url)
+    ? `<a class="link readlink maplink" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(label)} ↗</a>`
+    : "";
+}
 function render() {
   $("tcount").textContent = "タスク " + Object.keys(T).length;
 
@@ -374,7 +381,7 @@ function render() {
    )
    .join("")}
  <div class=sour>${pin && T[pin.id] ? `<button class=link data-action="taskDetail" data-key="${Number(pin.id)}">${esc(pin.label)}　${T[pin.id].id}</button>` : ""}<button class=link data-action="drafts">原稿　論文・博論 →</button><button class=link data-action="notes">精読メモ・スライド　${N.length} 件 →</button><button class=link data-action="gap">文献を探す主張 →</button><button class=link data-action="orphan">引用先未登録の文献 →</button></div></aside>
- <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div><button class="link readlink" data-action="notes" data-key="${k}">P-${k} に関連する精読済みの論文　${a.read.length} 件 →</button>${F.has(historyPath(k)) ? `<button class="link readlink histlink" data-action="doc" data-key="${historyPath(k)}">P-${k} の関連研究の歴史 →</button>` : ""}</div>
+ <div class="panel purpose"><div class="row bet"><h1>P-${k}　${esc(a.name)}</h1>${pill(importance(a))}<button class="link tostatus" data-action="status">現状と計画 →</button></div><p>${esc(a.purpose)}</p><div class="row block">${pill("障害", "amber")}<div class=fill>${esc(a.block)}</div><button class=link data-action="status">現状と計画 →</button></div><button class="link readlink" data-action="notes" data-key="${k}">P-${k} に関連する精読済みの論文　${a.read.length} 件 →</button>${F.has(historyPath(k)) ? `<button class="link readlink histlink" data-action="doc" data-key="${historyPath(k)}">P-${k} の関連研究の歴史 →</button>` : ""}${mapLink()}</div>
  <div class=stack>${progress(a)}${nextBooks(a)}</div>
  <div class=stack>
  <div class="panel nextwork">${head("次の作業", "計画を開く", "status")}${a.todo
